@@ -97,22 +97,27 @@ def get_sql_cache(
 
 
 def upload_sql_cache(dataframe, upload_url):
-    """upload the result to the cache as a parquet file"""
+    """Upload `dataframe` as Parquet to the presigned `upload_url`.
+
+    The cache holds only Parquet, so a result Parquet can't represent is
+    skipped. Failures are logged, never raised.
+    """
 
     try:
         with tempfile.TemporaryFile() as temp_file:
             try:
                 dataframe.to_parquet(temp_file)
-            except (ArrowNotImplementedError, ArrowInvalid, OverflowError):
-                # see NB-1684
-                # we fallback to pickle if parquet serialization fails (which will throw either of first 2 errors)
-                # OverflowError: PyArrow raises this for Python int / Decimal values exceeding int64 range
-                temp_file.seek(0)
-                temp_file.truncate()
-                dataframe.to_pickle(temp_file)
+            except (ArrowNotImplementedError, ArrowInvalid, OverflowError) as exc:
+                logger.warning(
+                    "SQL result can't be stored as Parquet, so it isn't cached",
+                    extra={
+                        "sql_caching_cause": "result_not_parquet_serializable",
+                        "error_type": type(exc).__name__,
+                    },
+                )
+                return
 
             temp_file.seek(0)
-            # PUT the file to cache_upload_url pre-signed s3 url
             response = requests.put(upload_url, data=temp_file)
             response.raise_for_status()
     except Exception as exc:
@@ -182,21 +187,13 @@ def _redact_presigned_query(text: str) -> str:
 
 def _try_read_cache(download_url):
     try:
-        # Attempt to read as a parquet file
         return pd.read_parquet(download_url)
     except ArrowInvalid:
-        # ArrowInvalid means that the file at download_url is not a parquet file.
-        # We fallback to the pickle format if that happens, because the cache should either be in parquet or
-        # pickle format and we don't know which one it is, the file has no extension.
-        # (see .to_pickle fallback in upload_sql_cache)
-        pass
-
-    try:
-        # Attempt to read as a pickle file
-        return pd.read_pickle(download_url)
-    except Exception:
-        # If reading as pickle also fails, re-raise this exception to be caught by the caller
-        raise
+        logger.warning(
+            "SQL cache object isn't Parquet, so it's ignored",
+            extra={"sql_caching_cause": "cache_object_not_parquet"},
+        )
+        return None
 
 
 def _generate_cache_key(query, bind_params):
