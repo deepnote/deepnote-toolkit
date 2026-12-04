@@ -90,6 +90,34 @@ class TestLoggerManager(unittest.TestCase):
         # Check that the file was not created
         self.assertFalse(os.path.exists(self.log_file))
 
+    @mock.patch("deepnote_toolkit.logging.report_error_to_webapp", autospec=True)
+    def test_repeated_get_logger_handles_each_record_once(self, mock_report):
+        """Many toolkit modules fetch the logger on import; records must not repeat."""
+        os.environ.pop("CI", None)
+
+        get_logger(log_file=self.log_file)
+        logger = get_logger(log_file=self.log_file)
+        logger.error("Reported once")
+
+        with open(self.log_file, "r") as f:
+            self.assertEqual(f.read().count("Reported once"), 1)
+        mock_report.assert_called_once()
+
+    def test_get_logger_updates_level_after_initialization(self):
+        """A later get_logger(level=...) call raises or lowers the existing logger's level."""
+        os.environ.pop("CI", None)
+
+        get_logger(log_file=self.log_file, level=logging.WARNING)
+        logger = get_logger(log_file=self.log_file, level=logging.INFO)
+        logger.info("Visible at INFO")
+        get_logger(log_file=self.log_file, level=logging.WARNING)
+        logger.info("Suppressed at WARNING")
+
+        with open(self.log_file, "r") as f:
+            log_content = f.read()
+        self.assertIn("Visible at INFO", log_content)
+        self.assertNotIn("Suppressed at WARNING", log_content)
+
 
 class TestWebappErrorHandler(unittest.TestCase):
     """Test the WebappErrorHandler class."""
