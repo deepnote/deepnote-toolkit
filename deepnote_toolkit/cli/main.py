@@ -51,9 +51,6 @@ def main(argv: Optional[list] = None) -> int:
             level=level, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
         )
 
-    # Note: File logging is set up by server command after config is loaded
-    # Other commands don't need file logging
-
     # Dispatch using handler set by subparser
     handler = getattr(args, "handler", None)
     if callable(handler):
