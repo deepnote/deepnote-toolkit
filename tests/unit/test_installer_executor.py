@@ -225,6 +225,16 @@ class TestRunActionsInInstallerEnv:
         )
         mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
 
+    def test_python_lsp_keeps_inherited_token_out_of_command(self, monkeypatch):
+        """The installer logs the command, so an inherited token must not be in it."""
+        monkeypatch.setenv("JUPYTER_TOKEN", "cloud-token")
+        monkeypatch.setenv("DEEPNOTE_JUPYTER_TOKEN", "cloud-token")
+        mock_venv = mock.MagicMock()
+
+        run_actions_in_installer_env(mock_venv, [PythonLSPSpec(port=8889)])
+
+        assert "cloud-token" not in mock_venv.start_server.call_args[0][0]
+
     def test_streamlit_basic(self):
         """Test starting Streamlit server."""
         mock_venv = mock.MagicMock()

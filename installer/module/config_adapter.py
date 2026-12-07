@@ -40,6 +40,7 @@ def deepnote_to_installer(cfg: DeepnoteConfig) -> InstallerConfig:
             # Dataclass init will reject unknown fields, all fields must be explicit
             run_in_detached_mode=cfg.runtime.running_in_detached_mode,
             venv_without_pip=cfg.runtime.venv_without_pip,
+            host=cfg.server.host,
             jupyter_port=(
                 str(cfg.server.jupyter_port)
                 if cfg.server.jupyter_port is not None

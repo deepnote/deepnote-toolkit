@@ -93,8 +93,7 @@ def test_dev_mode_exports_configured_project_id_over_session_name(kernel, monkey
     assert os.environ.get("DEEPNOTE_PROJECT_ID") == "proj-1"
 
 
-def test_set_notebook_path_uses_config_home_and_port(tmp_path, monkeypatch):
-    # Prepare config: home_dir and jupyter_port, detached mode true
+def test_set_notebook_path_uses_config_home_host_and_port(tmp_path, monkeypatch):
     cfg_path = tmp_path / "cfg.toml"
     home_dir = tmp_path / "home"
     (home_dir / "work" / "folder").mkdir(parents=True, exist_ok=True)
@@ -103,6 +102,7 @@ def test_set_notebook_path_uses_config_home_and_port(tmp_path, monkeypatch):
     home_dir = "{home_dir}"
 
     [server]
+    host = "127.0.0.1"
     jupyter_port = 9999
 
     [runtime]
@@ -139,7 +139,7 @@ def test_set_notebook_path_uses_config_home_and_port(tmp_path, monkeypatch):
         set_notebook_path()
 
         mock_get.assert_called_once()
-        assert mock_get.call_args[0][0] == "http://0.0.0.0:9999/api/sessions"
+        assert mock_get.call_args[0][0] == "http://127.0.0.1:9999/api/sessions"
         # Project ID should be injected via env bridge (detached mode)
         assert dnenv.get_env("DEEPNOTE_PROJECT_ID") == "proj-xyz"
 

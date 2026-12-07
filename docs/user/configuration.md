@@ -81,6 +81,7 @@ Equivalent YAML/JSON are supported.
 
 Modern nested env variables are supported using a double underscore `__` as a nested delimiter and a section prefix:
 
+- `DEEPNOTE_SERVER__HOST=127.0.0.1`
 - `DEEPNOTE_SERVER__JUPYTER_PORT=8888`
 - `DEEPNOTE_PATHS__LOG_DIR=/var/log/deepnote`
 - `DEEPNOTE_TOOLKIT__VERSION=1.2.3`
@@ -130,6 +131,7 @@ At runtime, the Toolkit automatically loads `DEEPNOTE_CONFIG_FILE` if present.
 
 ## Common Options
 
+- `server.host`: IPv4 address or hostname that the Jupyter and language servers bind to, `0.0.0.0` by default
 - `server.jupyter_port`: integer, 1024–65535
 - `server.ls_port`: integer, 1024–65535
 - `server.enable_terminals`: boolean

@@ -198,7 +198,15 @@ def _execute_python_lsp(
 
     # Start the LSP server
     context.logger.info(f"Starting Python LSP server on {action.host}:{action.port}")
-    proc = context.spawn(argv)
+
+    # deepnote-python-lsp-server reads its token only from JUPYTER_TOKEN.
+    # The installer logs overrides, so an inherited token must not be repeated in one.
+    env_override = {}
+    token = os.environ.get("DEEPNOTE_JUPYTER_TOKEN")
+    if token and os.environ.get("JUPYTER_TOKEN") != token:
+        env_override["JUPYTER_TOKEN"] = token
+
+    proc = context.spawn(argv, env_override=env_override)
 
     return ExecutionResult(process=proc, is_long_running=True, success=True)
 

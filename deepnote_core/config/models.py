@@ -9,6 +9,10 @@ from pydantic import BaseModel, Field, SecretStr
 class ServerConfig(BaseModel):
     """Configuration for Deepnote server settings."""
 
+    host: str = Field(
+        default="0.0.0.0",
+        description="Bind address for the Jupyter and Python language servers.",
+    )
     jupyter_port: int = Field(
         default=8888, ge=1024, le=65535, description="Port for the Jupyter server."
     )

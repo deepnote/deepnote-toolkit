@@ -1,5 +1,7 @@
+import argparse
 import types
 
+from deepnote_core.config.loader import ConfigurationLoader
 from installer.module.config_adapter import deepnote_to_installer
 
 
@@ -25,6 +27,7 @@ def _cfg():
             start_streamlit_servers=False,
             start_extra_servers=False,
             enable_terminals=True,
+            host="0.0.0.0",
             jupyter_port=8888,
             ls_port=2087,
         ),
@@ -48,3 +51,18 @@ def test_deepnote_to_installer_basic():
     assert out.start_extra_servers is False
     assert out.enable_terminals is True
     assert out.run_in_detached_mode is False
+
+
+def test_config_argument_host_survives_second_load(tmp_path):
+    """The installer's second load sees InstallerConfig, not the --config file."""
+    config_file = tmp_path / "custom.toml"
+    config_file.write_text('[server]\nhost = "127.0.0.1"\n')
+    default_file = tmp_path / "deepnote-toolkit.toml"
+    default_file.write_text("")
+
+    first = ConfigurationLoader(config_file).load_with_args(argparse.Namespace())
+    second = ConfigurationLoader(default_file).load_with_args(
+        deepnote_to_installer(first)  # type: ignore
+    )
+
+    assert second.server.host == "127.0.0.1"

@@ -26,7 +26,8 @@ class InstallerConfig:
     # Create venv without pip to control package installation location
     venv_without_pip: bool = False
 
-    # Port configurations
+    # Bind address and port configurations
+    host: Optional[str] = None
     jupyter_port: Optional[str] = None
     ls_port: Optional[str] = None
 

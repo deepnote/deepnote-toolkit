@@ -2,6 +2,7 @@
 
 from unittest import mock
 
+from deepnote_core.config.loader import ConfigurationLoader
 from deepnote_core.runtime.plan import build_server_plan
 from deepnote_core.runtime.types import (
     EnableJupyterTerminalsAction,
@@ -19,6 +20,7 @@ class TestBuildServerPlan:
         """Test basic Jupyter server configuration."""
         cfg = mock.MagicMock()
         cfg.server.start_jupyter = True
+        cfg.server.host = "0.0.0.0"
         cfg.server.jupyter_port = 8888
         cfg.server.enable_terminals = False
         cfg.server.start_ls = False
@@ -40,6 +42,7 @@ class TestBuildServerPlan:
         """Test Jupyter server with terminals enabled."""
         cfg = mock.MagicMock()
         cfg.server.start_jupyter = True
+        cfg.server.host = "0.0.0.0"
         cfg.server.jupyter_port = 8888
         cfg.server.enable_terminals = True
         cfg.server.start_ls = False
@@ -63,6 +66,7 @@ class TestBuildServerPlan:
 
         cfg = mock.MagicMock()
         cfg.server.start_jupyter = True
+        cfg.server.host = "0.0.0.0"
         cfg.server.jupyter_port = 8888
         cfg.server.enable_terminals = False
         cfg.server.start_ls = False
@@ -82,6 +86,7 @@ class TestBuildServerPlan:
         cfg = mock.MagicMock()
         cfg.server.start_jupyter = False
         cfg.server.enable_terminals = False
+        cfg.server.host = "0.0.0.0"
         cfg.server.start_ls = True
         cfg.server.ls_port = 8889
         cfg.server.start_streamlit_servers = False
@@ -92,6 +97,16 @@ class TestBuildServerPlan:
         assert len(actions) == 1
         assert isinstance(actions[0], PythonLSPSpec)
         assert actions[0].port == 8889
+
+    def test_server_host_env_binds_jupyter_and_lsp(self, tmp_path, monkeypatch):
+        config_file = tmp_path / "deepnote-toolkit.toml"
+        config_file.write_text("")
+        monkeypatch.setenv("DEEPNOTE_SERVER__HOST", "127.0.0.1")
+
+        actions = build_server_plan(ConfigurationLoader(config_file).load_config())
+
+        hosts = {a.kind: a.host for a in actions if a.kind in ("jupyter", "lsp")}
+        assert hosts == {"jupyter": "127.0.0.1", "lsp": "127.0.0.1"}
 
     def test_streamlit_servers(self):
         """Test Streamlit server configuration."""
@@ -201,6 +216,7 @@ class TestBuildServerPlan:
         """Test all server types combined."""
         cfg = mock.MagicMock()
         cfg.server.start_jupyter = True
+        cfg.server.host = "0.0.0.0"
         cfg.server.jupyter_port = 8888
         cfg.server.enable_terminals = True
         cfg.server.start_ls = True
@@ -260,6 +276,8 @@ class TestBuildServerPlan:
         assert isinstance(actions[2], PythonLSPSpec)
         assert actions[1].allow_root is False  # pip install method
         assert actions[1].enable_terminals is True
+        assert actions[1].host == "0.0.0.0"
+        assert actions[2].host == "0.0.0.0"
         assert actions[2].port == 2087  # Default ls_port
 
     def test_none_values_in_lists(self):
