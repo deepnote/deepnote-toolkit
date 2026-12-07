@@ -599,6 +599,10 @@ c.ServerApp.terminado_settings = {"shell_command": ["/bin/bash", "-l"]}
 #  is NOT RECOMMENDED.
 #  Default: '<generated>'
 c.ServerApp.token = os.getenv("DEEPNOTE_JUPYTER_TOKEN", "")
+# IdentityProvider.token from a shared Jupyter config takes priority over the
+# deprecated ServerApp.token.
+if os.getenv("DEEPNOTE_JUPYTER_TOKEN"):
+    c.IdentityProvider.token = os.environ["DEEPNOTE_JUPYTER_TOKEN"]
 
 ## Supply overrides for the tornado.web.Application that the Jupyter notebook
 #  uses.
