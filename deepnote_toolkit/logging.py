@@ -238,13 +238,9 @@ class LoggerManager:
         if self.initialized:
             if level != self.level:
                 self.level = level
-                if self.logger is not None:
-                    self.logger.setLevel(level)
-                    for h in self.logger.handlers:
-                        try:
-                            h.setLevel(level)
-                        except Exception:
-                            pass
+                self.logger.setLevel(level)
+                for h in self.logger.handlers:
+                    h.setLevel(level)
             # Do not re-create handlers or change paths if already initialized
             return
 
