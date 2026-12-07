@@ -244,7 +244,7 @@ class TestInstallerExecutionContext:
 
         assert result is mock_proc
         mock_venv.start_server.assert_called_once_with(
-            "python -m http.server", cwd=None
+            "python -m http.server", cwd=None, env=None
         )
         mock_proc.poll.assert_called_once()
 
@@ -307,11 +307,11 @@ class TestInstallerExecutionContext:
         assert result is mock_proc
         # shlex.join should properly escape special characters
         mock_venv.start_server.assert_called_once_with(
-            "echo 'hello world' 'special$char'", cwd=None
+            "echo 'hello world' 'special$char'", cwd=None, env=None
         )
 
     def test_spawn_with_env_override(self):
-        """Test spawn prefixes env_override in installer context."""
+        """Test spawn passes env_override as process environment, not in the command."""
         from installer.module.execution_context import InstallerExecutionContext
 
         mock_venv = mock.Mock()
@@ -324,8 +324,9 @@ class TestInstallerExecutionContext:
         result = context.spawn(["echo", "test"], env_override={"KEY": "value"})
 
         assert result is mock_proc
-        # Command should have environment variable prefix
-        mock_venv.start_server.assert_called_once_with("KEY=value echo test", cwd=None)
+        mock_venv.start_server.assert_called_once_with(
+            "echo test", cwd=None, env={"KEY": "value"}
+        )
 
     def test_run_one_off_success(self):
         """Test run_one_off with successful command in installer."""
@@ -371,7 +372,7 @@ class TestInstallerExecutionContext:
 
         assert result is mock_proc
         mock_venv.start_server.assert_called_once_with(
-            "python script.py", cwd="/work/apps"
+            "python script.py", cwd="/work/apps", env=None
         )
 
     def test_spawn_with_cwd_and_env(self):
@@ -390,7 +391,7 @@ class TestInstallerExecutionContext:
 
         assert result is mock_proc
         mock_venv.start_server.assert_called_once_with(
-            "PORT=8080 python app.py", cwd="/app"
+            "python app.py", cwd="/app", env={"PORT": "8080"}
         )
 
     def test_run_one_off_with_env_override(self):

@@ -448,10 +448,9 @@ class TestActionRegistry:
         assert result.success is True
         assert result.process is mock_proc
 
-        # Check that env vars were prefixed to command
-        # The spawn method in InstallerExecutionContext will prefix the env vars
-        expected_cmd = "API_KEY='secret value' PORT=3000 server"
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(
+            "server", cwd=None, env={"API_KEY": "secret value", "PORT": "3000"}
+        )
 
 
 class TestActionExecutor:

@@ -131,7 +131,7 @@ At runtime, the Toolkit automatically loads `DEEPNOTE_CONFIG_FILE` if present.
 
 ## Common Options
 
-- `server.host`: IPv4 address or hostname that the Jupyter and language servers bind to, `0.0.0.0` by default
+- `server.host`: address that the Jupyter and language servers bind to, an IPv4 address or `localhost`; `0.0.0.0` by default
 - `server.jupyter_port`: integer, 1024–65535
 - `server.ls_port`: integer, 1024–65535
 - `server.enable_terminals`: boolean

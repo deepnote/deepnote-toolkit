@@ -3,6 +3,8 @@
 import shlex
 from unittest import mock
 
+import pytest
+
 from deepnote_core.runtime.types import (
     EnableJupyterTerminalsAction,
     ExtraServerSpec,
@@ -63,7 +65,7 @@ class TestRunActionsInInstallerEnv:
                 "--no-browser",
             ]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env={})
 
     def test_jupyter_server_with_allow_root(self):
         """Test Jupyter server with allow_root flag."""
@@ -94,7 +96,7 @@ class TestRunActionsInInstallerEnv:
                 "--no-browser",
             ]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env={})
 
     def test_jupyter_server_with_extra_args(self):
         """Test Jupyter server with extra arguments."""
@@ -128,7 +130,7 @@ class TestRunActionsInInstallerEnv:
                 "--no-mathjax",
             ]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env={})
 
     def test_jupyter_server_no_browser_false(self):
         """Test Jupyter server with no_browser=False."""
@@ -163,7 +165,7 @@ class TestRunActionsInInstallerEnv:
                 "--debug",
             ]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env={})
 
     def test_python_lsp_basic(self):
         """Test starting Python LSP server."""
@@ -193,7 +195,7 @@ class TestRunActionsInInstallerEnv:
                 "8889",
             ]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env={})
 
     def test_python_lsp_verbose(self):
         """Test Python LSP server with verbose flag."""
@@ -223,17 +225,22 @@ class TestRunActionsInInstallerEnv:
                 "-v",
             ]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env={})
 
-    def test_python_lsp_keeps_inherited_token_out_of_command(self, monkeypatch):
-        """The installer logs the command, so an inherited token must not be in it."""
-        monkeypatch.setenv("JUPYTER_TOKEN", "cloud-token")
-        monkeypatch.setenv("DEEPNOTE_JUPYTER_TOKEN", "cloud-token")
+    @pytest.mark.parametrize(
+        "action", [JupyterServerSpec(port=8888), PythonLSPSpec(port=8889)]
+    )
+    def test_token_is_passed_outside_the_command(self, action, monkeypatch):
+        """The installer logs the command, so the token must not be in it."""
+        monkeypatch.delenv("JUPYTER_TOKEN", raising=False)
+        monkeypatch.setenv("DEEPNOTE_JUPYTER_TOKEN", "dummy-token")
         mock_venv = mock.MagicMock()
 
-        run_actions_in_installer_env(mock_venv, [PythonLSPSpec(port=8889)])
+        run_actions_in_installer_env(mock_venv, [action])
 
-        assert "cloud-token" not in mock_venv.start_server.call_args[0][0]
+        args, kwargs = mock_venv.start_server.call_args
+        assert "dummy-token" not in args[0]
+        assert kwargs["env"]["JUPYTER_TOKEN"] == "dummy-token"
 
     def test_streamlit_basic(self):
         """Test starting Streamlit server."""
@@ -250,7 +257,7 @@ class TestRunActionsInInstallerEnv:
         assert len(processes) == 1
         assert processes[0] == mock_process
         expected_cmd = shlex.join(["python", "-m", "streamlit", "run", "app.py"])
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env=None)
 
     def test_streamlit_with_port(self):
         """Test Streamlit server with custom port."""
@@ -277,7 +284,7 @@ class TestRunActionsInInstallerEnv:
                 "8501",
             ]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env=None)
 
     def test_streamlit_with_small_port(self):
         """Test Streamlit server with minimum valid port."""
@@ -305,7 +312,7 @@ class TestRunActionsInInstallerEnv:
                 "1",
             ]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env=None)
 
     def test_streamlit_with_args(self):
         """Test Streamlit server with custom arguments."""
@@ -337,7 +344,7 @@ class TestRunActionsInInstallerEnv:
                 "true",
             ]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env=None)
 
     def test_extra_server_basic(self):
         """Test starting extra server without environment variables."""
@@ -355,7 +362,7 @@ class TestRunActionsInInstallerEnv:
         assert len(processes) == 1
         assert processes[0] == mock_process
         expected_cmd = shlex.join(["redis-server", "--port", "6379"])
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env=None)
 
     def test_extra_server_with_env(self):
         """Test starting extra server with environment variables."""
@@ -372,9 +379,11 @@ class TestRunActionsInInstallerEnv:
 
         assert len(processes) == 1
         assert processes[0] == mock_process
-        # Environment variables should be properly quoted and prefixed
-        expected_cmd = "NODE_ENV=production PORT=3000 node server.js"
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(
+            "node server.js",
+            cwd=None,
+            env={"NODE_ENV": "production", "PORT": "3000"},
+        )
 
     def test_extra_server_with_special_chars_in_env(self):
         """Test extra server with special characters in environment variables."""
@@ -390,9 +399,11 @@ class TestRunActionsInInstallerEnv:
         processes = run_actions_in_installer_env(mock_venv, [action])
 
         assert len(processes) == 1
-        # Keys should NOT be quoted, only values should be quoted
-        expected_cmd = f"MESSAGE={shlex.quote('Hello World!')} PATH_VAR={shlex.quote('/path/to/dir')} ./run.sh"
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(
+            "./run.sh",
+            cwd=None,
+            env={"MESSAGE": "Hello World!", "PATH_VAR": "/path/to/dir"},
+        )
 
     def test_multiple_actions(self):
         """Test running multiple actions in sequence."""
@@ -478,7 +489,7 @@ class TestRunActionsInInstallerEnv:
         assert len(processes) == 1
         # shlex.join should properly quote arguments with spaces
         expected_cmd = shlex.join(["python", "my script.py", "--title", "Test Server"])
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env=None)
 
     def test_streamlit_with_directory_path(self, tmp_path):
         """Test Streamlit server with script in a directory."""
@@ -498,7 +509,9 @@ class TestRunActionsInInstallerEnv:
         expected_cmd = shlex.join(
             ["python", "-m", "streamlit", "run", script_path, "--server.port", "8501"]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=str(apps_dir))
+        mock_venv.start_server.assert_called_once_with(
+            expected_cmd, cwd=str(apps_dir), env=None
+        )
 
     def test_streamlit_none_port(self):
         """Test Streamlit with None port (should not add --server.port)."""
@@ -516,7 +529,7 @@ class TestRunActionsInInstallerEnv:
         assert len(processes) == 1
         # Should not include --server.port when port is None
         expected_cmd = shlex.join(["python", "-m", "streamlit", "run", "app.py"])
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env=None)
 
     def test_streamlit_empty_args(self):
         """Test Streamlit with empty args list."""
@@ -534,7 +547,7 @@ class TestRunActionsInInstallerEnv:
         assert len(processes) == 1
         # Should not add any extra args when list is empty
         expected_cmd = shlex.join(["python", "-m", "streamlit", "run", "app.py"])
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env=None)
 
     def test_jupyter_empty_extra_args(self):
         """Test Jupyter with empty extra_args list."""
@@ -566,4 +579,4 @@ class TestRunActionsInInstallerEnv:
                 "--no-browser",
             ]
         )
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None, env={})

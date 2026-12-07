@@ -16,7 +16,13 @@ class VenvProtocol(Protocol):
         """Execute a command in the virtual environment."""
         ...
 
-    def start_server(self, command: str, cwd: Optional[str] = None) -> "ServerProcess":
+    def start_server(
+        self,
+        command: str,
+        cwd: Optional[str] = None,
+        *,
+        env: Optional[Dict[str, str]] = None,
+    ) -> "ServerProcess":
         """Start a server process in the virtual environment.
 
         Returns an already-started server process ready for use.
@@ -84,31 +90,14 @@ class InstallerExecutionContext:
         Note:
             Uses shlex.join() because the installer's start_server API
             requires a string command rather than argv list.
-            For env_override, prefixes environment variables to the command string
-            since installer uses shell execution.
+            env_override stays out of that command because it can hold secrets,
+            and the command is logged and visible in the process list.
         """
-        if env_override:
-            # Build command with environment variable prefix
-            # Filter to only include new/changed env vars not in self.env
-            env_to_prefix = {}
-            for k, v in env_override.items():
-                if k not in self.env or self.env.get(k) != v:
-                    env_to_prefix[k] = v
-
-            if env_to_prefix:
-                env_prefix = " ".join(
-                    f"{k}={shlex.quote(v)}" for k, v in env_to_prefix.items()
-                )
-                command = f"{env_prefix} {shlex.join(argv)}"
-            else:
-                command = shlex.join(argv)
-        else:
-            command = shlex.join(argv)
-
+        command = shlex.join(argv)
         self._logger.debug(f"Starting server in venv: {command}")
 
         # start_server now returns an already-started server process
-        server_proc = self.venv.start_server(command, cwd=cwd)
+        server_proc = self.venv.start_server(command, cwd=cwd, env=env_override)
 
         # Quick poll to catch fast failures
         exit_code = server_proc.poll()
