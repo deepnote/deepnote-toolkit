@@ -62,6 +62,8 @@ def set_notebook_path() -> None:
         except Exception:
             host, port = "0.0.0.0", "8888"
 
+        # The host and port come from the toolkit's own configuration.
+        # nosemgrep: python.requests.security.ssrf.ssrf-requests
         r = requests.get(
             f"http://{host}:{port}/api/sessions",
             headers=headers,
