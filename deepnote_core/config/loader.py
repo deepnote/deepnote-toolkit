@@ -275,6 +275,8 @@ class ConfigurationLoader:
                 _set("server", "ls_port", int(v))
             except ValueError:
                 pass
+        if v := _get("DEEPNOTE_SERVER__START_LS"):
+            _set("server", "start_ls", _to_bool(v))
         if v := _get("DEEPNOTE_SERVER__ENABLE_TERMINALS"):
             _set("server", "enable_terminals", _to_bool(v))
         if v := _get("DEEPNOTE_SERVER__PYTHON_KERNEL_ONLY"):

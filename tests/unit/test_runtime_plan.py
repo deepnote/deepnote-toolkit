@@ -2,6 +2,8 @@
 
 from unittest import mock
 
+import pytest
+
 from deepnote_core.config.loader import ConfigurationLoader
 from deepnote_core.runtime.plan import build_server_plan
 from deepnote_core.runtime.types import (
@@ -107,6 +109,21 @@ class TestBuildServerPlan:
 
         hosts = {a.kind: a.host for a in actions if a.kind in ("jupyter", "lsp")}
         assert hosts == {"jupyter": "127.0.0.1", "lsp": "127.0.0.1"}
+
+    @pytest.mark.parametrize(
+        ("file_value", "env_value", "servers"),
+        [("true", "false", ["jupyter"]), ("false", "true", ["jupyter", "lsp"])],
+    )
+    def test_start_ls_env_overrides_config_file(
+        self, file_value, env_value, servers, tmp_path, monkeypatch
+    ):
+        config_file = tmp_path / "deepnote-toolkit.toml"
+        config_file.write_text(f"[server]\nstart_ls = {file_value}\n")
+        monkeypatch.setenv("DEEPNOTE_SERVER__START_LS", env_value)
+
+        actions = build_server_plan(ConfigurationLoader(config_file).load_config())
+
+        assert [a.kind for a in actions if a.kind in ("jupyter", "lsp")] == servers
 
     def test_streamlit_servers(self):
         """Test Streamlit server configuration."""
