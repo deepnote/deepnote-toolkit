@@ -54,6 +54,13 @@ def clean_runtime_state() -> Generator[None, None, None]:
     clear_config_cache()
 
 
+@pytest.fixture(autouse=True)
+def no_server_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ignore the developer's own settings, which change the environment servers get."""
+    monkeypatch.delenv("DEEPNOTE_JUPYTER_TOKEN", raising=False)
+    monkeypatch.delenv("DEEPNOTE_ENFORCE_PIP_CONSTRAINTS", raising=False)
+
+
 @pytest.fixture(autouse=True, scope="session")
 def test_log_directory() -> Generator[str, None, None]:
     """Set a temporary log directory for tests to avoid permission issues."""
