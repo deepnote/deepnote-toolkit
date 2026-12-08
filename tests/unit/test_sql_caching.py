@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest import mock
 from unittest.mock import patch
@@ -7,7 +9,6 @@ from xml.sax.saxutils import escape
 import pandas as pd
 import requests
 from parameterized import parameterized
-from pyarrow import ArrowInvalid
 
 from deepnote_toolkit.sql.sql_caching import (
     _describe_presigned_url,
@@ -169,55 +170,39 @@ class TestGetSqlCache(unittest.TestCase):
         self.assertIsInstance(result_df, pd.DataFrame)
         self.assertIsNone(upload_url)
 
-    @patch("deepnote_toolkit.sql.sql_caching.is_single_select_query")
+    @patch("deepnote_toolkit.sql.sql_caching.logger")
     @patch("deepnote_toolkit.sql.sql_caching._request_cache_info_from_webapp")
     @patch("deepnote_toolkit.sql.sql_caching.output_sql_metadata")
-    @patch("pandas.read_parquet")
-    @patch("pandas.read_pickle")
-    def test_fallback_to_pickle_format(
+    def test_pickle_cache_object_is_cache_miss(
         self,
-        mock_read_pickle,
-        mock_read_parquet,
-        mock_output_sql_metadata,
-        mock_request_cache_info_from_webapp,
-        mock_is_single_select_query,
-    ):
-        query = "SELECT * FROM users"
-        bind_params = {}
-        integration_id = "123"
-        sql_cache_mode = "read"
-        cache_info = {
-            "result": "cacheHit",
-            "downloadUrl": "https://example.com/cache",
-            "cacheCreatedAt": "2022-01-01 00:00:00",
-        }
-        return_variable_type = "dataframe"
-
-        mock_is_single_select_query.return_value = True
-        mock_request_cache_info_from_webapp.return_value = cache_info
-        mock_read_parquet.side_effect = ArrowInvalid
-        mock_read_pickle.return_value = pd.DataFrame()
-
-        result_df, upload_url = get_sql_cache(
-            query,
-            bind_params,
-            integration_id,
-            sql_cache_mode,
-            return_variable_type,
-        )
-
-        mock_output_sql_metadata.assert_called_with(
-            {
-                "status": "read_from_cache_success",
-                "cache_created_at": cache_info["cacheCreatedAt"],
-                "compiled_query": query,
-                "variable_type": return_variable_type,
-                "integration_id": integration_id,
+        mock_output_sql_metadata: mock.MagicMock,
+        mock_request_cache_info_from_webapp: mock.MagicMock,
+        mock_logger: mock.MagicMock,
+    ) -> None:
+        """A pickle at the download URL is never unpickled, since that runs code."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            pickle_path = str(Path(tmp_dir) / "cache")
+            pd.DataFrame({"a": [1]}).to_pickle(pickle_path)
+            mock_request_cache_info_from_webapp.return_value = {
+                "result": "cacheHit",
+                "downloadUrl": pickle_path,
+                "cacheCreatedAt": "2022-01-01 00:00:00",
             }
-        )
-        self.assertIsInstance(result_df, pd.DataFrame)
-        self.assertIsNone(upload_url)
 
+            result_df, upload_url = get_sql_cache(
+                "SELECT * FROM users", {}, "123", "read_or_write", "dataframe"
+            )
+
+        self.assertIsNone(result_df)
+        self.assertIsNone(upload_url)
+        mock_output_sql_metadata.assert_not_called()
+        mock_logger.warning.assert_called_once()
+        self.assertEqual(
+            mock_logger.warning.call_args.kwargs["extra"],
+            {"sql_caching_cause": "cache_object_not_parquet"},
+        )
+
+    @patch("deepnote_toolkit.sql.sql_caching.logger")
     @patch("deepnote_toolkit.sql.sql_caching.is_single_select_query")
     @patch("deepnote_toolkit.sql.sql_caching._request_cache_info_from_webapp")
     @patch("deepnote_toolkit.sql.sql_caching.output_sql_metadata")
@@ -228,6 +213,7 @@ class TestGetSqlCache(unittest.TestCase):
         mock_output_sql_metadata,
         mock_request_cache_info_from_webapp,
         mock_is_single_select_query,
+        mock_logger,
     ):
         query = "SELECT * FROM users"
         bind_params = {}
@@ -250,6 +236,11 @@ class TestGetSqlCache(unittest.TestCase):
 
         self.assertIsNone(result_df)
         self.assertIsNone(upload_url)
+        mock_logger.error.assert_called_once()
+        self.assertEqual(
+            mock_logger.error.call_args.kwargs["extra"],
+            {"sql_caching_cause": "failed_to_download_from_cache"},
+        )
 
     @patch("deepnote_toolkit.sql.sql_caching.is_single_select_query")
     @patch("deepnote_toolkit.sql.sql_caching._request_cache_info_from_webapp")
@@ -322,27 +313,6 @@ class TestGetSqlCache(unittest.TestCase):
         self.assertIsNone(result_df)
         self.assertIsNone(upload_url)
 
-    @patch("pandas.read_parquet")
-    @patch("pandas.read_pickle")
-    def test_read_from_cache_error_doesnt_raise(
-        self, mock_read_pickle, mock_read_parquet
-    ):
-        mock_read_parquet.side_effect = ArrowInvalid
-        mock_read_pickle.side_effect = Exception("Error reading pickle")
-
-        query = "SELECT * FROM users"
-        bind_params = {}
-        integration_id = "123"
-        sql_cache_mode = "read"
-        return_variable_type = "dataframe"
-
-        result_df, upload_url = get_sql_cache(
-            query, bind_params, integration_id, sql_cache_mode, return_variable_type
-        )
-
-        self.assertIsNone(result_df)
-        self.assertIsNone(upload_url)
-
 
 class TestUploadSqlCache(unittest.TestCase):
     @patch("deepnote_toolkit.sql.sql_caching.requests.put")
@@ -356,50 +326,40 @@ class TestUploadSqlCache(unittest.TestCase):
         args, _ = mock_put.call_args
         self.assertEqual(args[0], "https://example.com/upload")
 
+    @parameterized.expand(
+        [
+            (
+                "int_beyond_int64",
+                pd.array([2**100, 1], dtype=object),
+                "OverflowError",
+            ),
+            ("mixed_int_and_str", [1, "a"], "ArrowInvalid"),
+            ("complex", [1 + 2j], "ArrowNotImplementedError"),
+        ]
+    )
+    @patch("deepnote_toolkit.sql.sql_caching.logger")
     @patch("deepnote_toolkit.sql.sql_caching.requests.put")
-    def test_overflow_error_falls_back_to_pickle(self, mock_put):
-        """Large Python int triggers OverflowError in to_parquet, upload succeeds via pickle."""
-        uploaded_bytes = None
+    def test_result_parquet_cannot_hold_is_not_uploaded(
+        self,
+        _: str,
+        column: Any,
+        error_type: str,
+        mock_put: mock.MagicMock,
+        mock_logger: mock.MagicMock,
+    ) -> None:
+        """A result Parquet can't represent is skipped, not uploaded in another format."""
+        upload_sql_cache(pd.DataFrame({"x": column}), "https://example.com/upload")
 
-        def capture_put(_url, data):
-            nonlocal uploaded_bytes
-            uploaded_bytes = data.read()
-            return mock.Mock(raise_for_status=mock.Mock())
-
-        mock_put.side_effect = capture_put
-        df = pd.DataFrame({"x": pd.array([2**100, 1], dtype=object)})
-
-        upload_sql_cache(df, "https://example.com/upload")
-
-        roundtripped = pd.read_pickle(pd.io.common.BytesIO(uploaded_bytes))
-        pd.testing.assert_frame_equal(roundtripped, df)
-
-    @patch("deepnote_toolkit.sql.sql_caching.requests.put")
-    def test_pickle_fallback_truncates_partial_parquet_bytes(self, mock_put):
-        """When to_parquet writes partial bytes before failing, truncate clears them."""
-        mock_put.return_value = mock.Mock(raise_for_status=mock.Mock())
-
-        def write_garbage_then_overflow(f, **_kwargs):
-            f.write(b"partial parquet data")
-            raise OverflowError("Python int too large")
-
-        pickle_pos = None
-        pickle_size = None
-
-        def capture_file_state(f, **_kwargs):
-            nonlocal pickle_pos, pickle_size
-            pickle_pos = f.tell()
-            pickle_size = f.seek(0, 2)
-            f.seek(0)
-
-        df = mock.Mock()
-        df.to_parquet.side_effect = write_garbage_then_overflow
-        df.to_pickle.side_effect = capture_file_state
-
-        upload_sql_cache(df, "https://example.com/upload")
-
-        self.assertEqual(pickle_pos, 0, "file should be at position 0")
-        self.assertEqual(pickle_size, 0, "file should be empty after truncate")
+        mock_put.assert_not_called()
+        mock_logger.warning.assert_called_once()
+        self.assertEqual(
+            mock_logger.warning.call_args.kwargs["extra"],
+            {
+                "sql_caching_cause": "result_not_parquet_serializable",
+                "error_type": error_type,
+            },
+        )
+        mock_logger.error.assert_not_called()
 
     @patch("deepnote_toolkit.sql.sql_caching.logger")
     @patch("deepnote_toolkit.sql.sql_caching.requests.put")

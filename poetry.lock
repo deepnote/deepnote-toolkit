@@ -9732,4 +9732,4 @@ server = ["deepnote-python-lsp-server", "jupyter-resource-usage", "jupyter-serve
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10.0,<3.15"
-content-hash = "13dbae747039d8ed72090a6e12ddfad767b715d79f40ac1ea73e55b23736de3b"
+content-hash = "5e79bcf5f2053fd21fe25e4e1feb3180982c6c58dfe2ddb823e45f056ba6c320"
