@@ -58,8 +58,8 @@ def run_server_command(args: argparse.Namespace) -> int:
         # Persist effective config and set environment
         ensure_effective_config(cfg)
 
-        # Now that we have the config, set up file logging
-        # This ensures log directory reflects the correct config
+        # Importing deepnote_toolkit already created the logger and picked its log
+        # file from the config at import time, so this only sets the CLI's level.
         from deepnote_toolkit.logging import get_logger
 
         # Determine log level from args (replicating logic from main.py)

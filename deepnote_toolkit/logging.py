@@ -222,7 +222,8 @@ class LoggerManager:
         """Initialize the LoggerManager with the specified file and level.
 
         Args:
-            log_file: The file path where logs will be written.
+            log_file: The file path where logs will be written. Ignored once the
+                logger is initialized.
             level: The logging level (default is logging.DEBUG).
         """
         # Check if already initialized (singleton pattern)
@@ -234,16 +235,12 @@ class LoggerManager:
             self.log_file = ""
             self._force_file_handler = False
 
-        # If we've already been initialized, allow updating the log level dynamically
-        if self.initialized and level != self.level:
-            self.level = level
-            if self.logger is not None:
+        if self.initialized:
+            if level != self.level:
+                self.level = level
                 self.logger.setLevel(level)
                 for h in self.logger.handlers:
-                    try:
-                        h.setLevel(level)
-                    except Exception:
-                        pass
+                    h.setLevel(level)
             # Do not re-create handlers or change paths if already initialized
             return
 
@@ -336,7 +333,8 @@ def get_logger(
     This is a shorthand for LoggerManager().get_logger().
 
     Args:
-        log_file: The file path where logs will be written.
+        log_file: The file path where logs will be written. Ignored once the
+            logger is initialized.
         level: The logging level (default is logging.DEBUG).
 
     Returns:
