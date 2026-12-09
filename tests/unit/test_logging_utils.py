@@ -19,6 +19,12 @@ class TestLoggerManager(unittest.TestCase):
     """Test the LoggerManager class."""
 
     def setUp(self):
+        env_patcher = mock.patch.dict(os.environ)
+        env_patcher.start()
+        self.addCleanup(env_patcher.stop)
+        # CI runners set CI=true, which would route the logger to stdout.
+        os.environ.pop("CI", None)
+
         # Create a temporary directory for log files
         self.temp_dir = tempfile.TemporaryDirectory()
         self.log_file = os.path.join(self.temp_dir.name, "test.log")
@@ -32,10 +38,6 @@ class TestLoggerManager(unittest.TestCase):
 
         # Reset singleton state after tests
         LoggerManager.reset()
-
-        # Clear environment variables that might affect tests
-        if "CI" in os.environ:
-            del os.environ["CI"]
 
     def test_singleton_pattern(self):
         """Test that LoggerManager implements the singleton pattern correctly."""
@@ -55,10 +57,6 @@ class TestLoggerManager(unittest.TestCase):
 
     def test_file_logger_creation(self):
         """Test that a file logger is created correctly in non-CI environment."""
-        # Ensure CI environment variable is not set
-        if "CI" in os.environ:
-            del os.environ["CI"]
-
         manager = LoggerManager(log_file=self.log_file)
         logger = manager.get_logger()
 
@@ -89,6 +87,30 @@ class TestLoggerManager(unittest.TestCase):
 
         # Check that the file was not created
         self.assertFalse(os.path.exists(self.log_file))
+
+    @mock.patch("deepnote_toolkit.logging.report_error_to_webapp", autospec=True)
+    def test_repeated_get_logger_handles_each_record_once(self, mock_report):
+        """Many toolkit modules fetch the logger on import; records must not repeat."""
+        get_logger(log_file=self.log_file)
+        logger = get_logger(log_file=self.log_file)
+        logger.error("Reported once")
+
+        with open(self.log_file, "r") as f:
+            self.assertEqual(f.read().count("Reported once"), 1)
+        mock_report.assert_called_once()
+
+    def test_get_logger_updates_level_after_initialization(self):
+        """A later get_logger(level=...) call raises or lowers the existing logger's level."""
+        get_logger(log_file=self.log_file, level=logging.WARNING)
+        logger = get_logger(log_file=self.log_file, level=logging.INFO)
+        logger.info("Visible at INFO")
+        get_logger(log_file=self.log_file, level=logging.WARNING)
+        logger.info("Suppressed at WARNING")
+
+        with open(self.log_file, "r") as f:
+            log_content = f.read()
+        self.assertIn("Visible at INFO", log_content)
+        self.assertNotIn("Suppressed at WARNING", log_content)
 
 
 class TestWebappErrorHandler(unittest.TestCase):
