@@ -62,7 +62,7 @@ def test_config_argument_host_survives_second_load(tmp_path):
 
     first = ConfigurationLoader(config_file).load_with_args(argparse.Namespace())
     second = ConfigurationLoader(default_file).load_with_args(
-        deepnote_to_installer(first)  # type: ignore
+        deepnote_to_installer(first)
     )
 
     assert second.server.host == "127.0.0.1"
