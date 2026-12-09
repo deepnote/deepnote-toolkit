@@ -186,6 +186,8 @@ class ConfigurationLoader:
         """
         d: dict[str, Any] = {}
         sd = d.setdefault("server", {})
+        if getattr(args, "host", None) is not None:
+            sd["host"] = args.host
         if getattr(args, "jupyter_port", None) is not None:
             sd["jupyter_port"] = int(args.jupyter_port)
         if getattr(args, "ls_port", None) is not None:
@@ -261,6 +263,8 @@ class ConfigurationLoader:
             overlay.setdefault(sect, {})[key] = value
 
         # Server (canonical)
+        if v := _get("DEEPNOTE_SERVER__HOST"):
+            _set("server", "host", v)
         if v := _get("DEEPNOTE_SERVER__JUPYTER_PORT"):
             try:
                 _set("server", "jupyter_port", int(v))
@@ -271,6 +275,8 @@ class ConfigurationLoader:
                 _set("server", "ls_port", int(v))
             except ValueError:
                 pass
+        if v := _get("DEEPNOTE_SERVER__START_LS"):
+            _set("server", "start_ls", _to_bool(v))
         if v := _get("DEEPNOTE_SERVER__ENABLE_TERMINALS"):
             _set("server", "enable_terminals", _to_bool(v))
         if v := _get("DEEPNOTE_SERVER__PYTHON_KERNEL_ONLY"):

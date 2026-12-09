@@ -63,7 +63,7 @@ deepnote-toolkit config show
 deepnote-toolkit config set server.jupyter_port 9000
 ```
 
-**Security note**: The CLI will warn if Jupyter runs without authentication. For local development only. Set `DEEPNOTE_JUPYTER_TOKEN` for shared environments.
+**Security note**: The server listens on all network interfaces, and without a token anyone who can reach it can run code as you. Set `DEEPNOTE_JUPYTER_TOKEN` to require a token, and `DEEPNOTE_SERVER__HOST=127.0.0.1` to accept connections from your own machine only. Neither setting covers Streamlit apps or extra servers.
 
 ## Need help?
 

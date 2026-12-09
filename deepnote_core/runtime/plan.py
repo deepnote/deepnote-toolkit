@@ -51,6 +51,7 @@ def build_server_plan(cfg: DeepnoteConfig) -> List[RuntimeAction]:
 
         actions.append(
             JupyterServerSpec(
+                host=cfg.server.host,
                 port=cfg.server.jupyter_port,
                 allow_root=allow_root,
                 enable_terminals=cfg.server.enable_terminals,
@@ -62,7 +63,7 @@ def build_server_plan(cfg: DeepnoteConfig) -> List[RuntimeAction]:
 
     # Python Language Server
     if cfg.server.start_ls:
-        actions.append(PythonLSPSpec(port=cfg.server.ls_port))
+        actions.append(PythonLSPSpec(host=cfg.server.host, port=cfg.server.ls_port))
 
     # Streamlit servers (supported if provided by config)
     if cfg.server.start_streamlit_servers and cfg.server.streamlit_scripts:

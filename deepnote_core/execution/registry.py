@@ -198,7 +198,13 @@ def _execute_python_lsp(
 
     # Start the LSP server
     context.logger.info(f"Starting Python LSP server on {action.host}:{action.port}")
-    proc = context.spawn(argv)
+
+    # deepnote-python-lsp-server reads its token only from JUPYTER_TOKEN.
+    env_override = {}
+    if token := os.environ.get("DEEPNOTE_JUPYTER_TOKEN"):
+        env_override["JUPYTER_TOKEN"] = token
+
+    proc = context.spawn(argv, env_override=env_override)
 
     return ExecutionResult(process=proc, is_long_running=True, success=True)
 
@@ -276,8 +282,6 @@ def _execute_extra_server(
     """
     # Handle environment variables if present
     if action.env:
-        # For pip context, we can pass env_override
-        # In installer context, env_override is applied via env var prefixes
         merged_env = context.env.copy()
         merged_env.update(action.env)
         proc = context.spawn(action.command, env_override=merged_env)

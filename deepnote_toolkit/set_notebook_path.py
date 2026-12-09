@@ -58,12 +58,14 @@ def set_notebook_path() -> None:
 
         try:
             cfg = get_config()
-            port = str(cfg.server.jupyter_port)
+            host, port = cfg.server.host, str(cfg.server.jupyter_port)
         except Exception:
-            port = "8888"
+            host, port = "0.0.0.0", "8888"
 
+        # The host and port come from the toolkit's own configuration.
+        # nosemgrep: python.requests.security.ssrf.ssrf-requests
         r = requests.get(
-            f"http://0.0.0.0:{port}/api/sessions",
+            f"http://{host}:{port}/api/sessions",
             headers=headers,
         )
         session = next(

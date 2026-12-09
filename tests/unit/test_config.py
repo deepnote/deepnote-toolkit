@@ -1,3 +1,5 @@
+import argparse
+
 import pytest
 from pydantic import ValidationError
 
@@ -82,6 +84,18 @@ def test_loader_precedence_cli_over_env_over_file(tmp_path, monkeypatch):
     loader = ConfigurationLoader(config_path=config_file)
     cfg = loader.load_with_args(Args())  # type: ignore
     assert cfg.server.jupyter_port == 9999
+
+
+def test_start_ls_false_argument_overrides_config_file(tmp_path):
+    """An explicit False must override the file, not count as unset."""
+    config_file = tmp_path / "deepnote-toolkit.toml"
+    config_file.write_text("[server]\nstart_ls = true\n")
+
+    cfg = ConfigurationLoader(config_path=config_file).load_with_args(
+        argparse.Namespace(start_ls=False)
+    )
+
+    assert cfg.server.start_ls is False
 
 
 def test_runtime_loader_env_over_file(tmp_path, monkeypatch):

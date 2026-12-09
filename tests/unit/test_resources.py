@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from traitlets.config.loader import PyFileConfigLoader
 
 from deepnote_core.config.installation_detector import InstallMethod
 from deepnote_core.config.models import DeepnoteConfig, PathConfig
@@ -415,3 +416,18 @@ class TestPrepareRuntimeResources:
 
         assert prepared.resources.path == direct.path
         assert prepared.resources.env == direct.env
+
+
+@pytest.mark.parametrize(
+    ("deepnote_token", "identity_provider"),
+    [("secret", {"token": "secret"}), ("", {})],
+)
+def test_jupyter_config_sets_identity_provider_token_only_when_non_empty(
+    deepnote_token, identity_provider, monkeypatch
+):
+    """An empty token must not replace one set in a shared Jupyter config."""
+    monkeypatch.setenv("DEEPNOTE_JUPYTER_TOKEN", deepnote_token)
+    config_dir = get_resources_source_path() / "jupyter"
+    loader = PyFileConfigLoader("jupyter_server_config.py", path=str(config_dir))
+
+    assert loader.load_config().IdentityProvider == identity_provider

@@ -13,7 +13,7 @@ from deepnote_toolkit.set_notebook_path import set_notebook_path
 
 def _cfg(jupyter_port=9999, notebook_root: str = "/tmp", detached=True, dev=False):
     return types.SimpleNamespace(
-        server=types.SimpleNamespace(jupyter_port=jupyter_port),
+        server=types.SimpleNamespace(host="0.0.0.0", jupyter_port=jupyter_port),
         paths=types.SimpleNamespace(notebook_root=notebook_root, home_dir=None),
         runtime=types.SimpleNamespace(
             running_in_detached_mode=detached, dev_mode=dev, project_id=None

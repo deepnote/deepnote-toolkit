@@ -64,10 +64,6 @@ def test_extra_servers_with_env_variables():
     assert len(processes) == 1
     assert mock_proc in processes
 
-    # Verify the command was executed with env vars prefixed
-    mock_venv.start_server.assert_called_once()
-    command = mock_venv.start_server.call_args[0][0]
-    # The env vars should be prefixed to the command
-    assert "PORT=8080" in command
-    assert "API_KEY=secret" in command
-    assert "python server.py" in command
+    mock_venv.start_server.assert_called_once_with(
+        "python server.py", cwd=None, env={"PORT": "8080", "API_KEY": "secret"}
+    )

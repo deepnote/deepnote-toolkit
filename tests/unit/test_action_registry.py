@@ -254,7 +254,10 @@ class TestActionRegistry:
         mock_proc = mock.Mock()
         mock_context.spawn.return_value = mock_proc
 
-        result = execute_action(action, mock_context)
+        with mock.patch.dict(
+            "os.environ", {"DEEPNOTE_JUPYTER_TOKEN": "token"}, clear=True
+        ):
+            result = execute_action(action, mock_context)
 
         assert result.success is True
         assert result.is_long_running is True
@@ -271,10 +274,31 @@ class TestActionRegistry:
             "2087",
             "-v",
         ]
-        mock_context.spawn.assert_called_once_with(expected_argv)
+        mock_context.spawn.assert_called_once_with(
+            expected_argv, env_override={"JUPYTER_TOKEN": "token"}
+        )
         mock_context.check_dependency.assert_called_once_with(
             "pylsp", "pip install 'python-lsp-server[all]'"
         )
+
+    @pytest.mark.parametrize(
+        ("deepnote_token", "env_override"),
+        [("", {}), ("secret", {"JUPYTER_TOKEN": "secret"})],
+    )
+    def test_python_lsp_replaces_inherited_token_unless_deepnote_token_is_empty(
+        self, deepnote_token, env_override
+    ):
+        """Only a non-empty DEEPNOTE_JUPYTER_TOKEN replaces an inherited JUPYTER_TOKEN."""
+        mock_context = mock.Mock()
+        mock_context.python_executable.return_value = "python"
+
+        with mock.patch.dict(
+            "os.environ",
+            {"JUPYTER_TOKEN": "inherited", "DEEPNOTE_JUPYTER_TOKEN": deepnote_token},
+        ):
+            execute_action(PythonLSPSpec(port=2087), mock_context)
+
+        mock_context.spawn.assert_called_once_with(mock.ANY, env_override=env_override)
 
     def test_streamlit_action(self):
         """Test StreamlitSpec execution."""
@@ -424,10 +448,9 @@ class TestActionRegistry:
         assert result.success is True
         assert result.process is mock_proc
 
-        # Check that env vars were prefixed to command
-        # The spawn method in InstallerExecutionContext will prefix the env vars
-        expected_cmd = "API_KEY='secret value' PORT=3000 server"
-        mock_venv.start_server.assert_called_once_with(expected_cmd, cwd=None)
+        mock_venv.start_server.assert_called_once_with(
+            "server", cwd=None, env={"API_KEY": "secret value", "PORT": "3000"}
+        )
 
 
 class TestActionExecutor:
