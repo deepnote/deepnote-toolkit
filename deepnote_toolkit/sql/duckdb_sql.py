@@ -4,6 +4,7 @@ import duckdb
 from duckdb_extensions import import_extension
 from packaging.version import Version
 
+from deepnote_toolkit import env as dnenv
 from deepnote_toolkit.logging import LoggerManager
 
 _DEEPNOTE_DUCKDB_CONNECTION = None
@@ -78,7 +79,23 @@ def _get_duckdb_connection():
         if Version(duckdb.__version__) >= Version("1.1.0"):
             _set_scan_all_frames(_DEEPNOTE_DUCKDB_CONNECTION, True)
 
+        _attach_warehouse(_DEEPNOTE_DUCKDB_CONNECTION)
+
     return _DEEPNOTE_DUCKDB_CONNECTION
+
+
+def _attach_warehouse(conn: duckdb.DuckDBPyConnection) -> None:
+    attach_sql = dnenv.get_env("DEEPNOTE_WAREHOUSE_ATTACH_SQL")
+    if not attach_sql:
+        return
+
+    try:
+        conn.execute(attach_sql)
+    except Exception as e:
+        # DuckDB errors can quote the attach SQL, which carries credentials.
+        LoggerManager().get_logger().warning(
+            "Failed to attach the workspace warehouse: %s", type(e).__name__
+        )
 
 
 def _set_sample_size(conn: duckdb.DuckDBPyConnection, sample_size: int) -> None:
