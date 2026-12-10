@@ -4,10 +4,12 @@ from unittest import mock
 import pandas as pd
 import pytest
 
+from deepnote_toolkit.logging import LoggerManager
 from deepnote_toolkit.sql.duckdb_sql import (
     _get_duckdb_connection,
     _set_sample_size,
     _set_scan_all_frames,
+    execute_duckdb_sql,
 )
 
 
@@ -135,3 +137,51 @@ def test_excel_extension_roundtrip(duckdb_connection, tmp_path):
     result = duckdb_connection.execute(f"SELECT * FROM read_xlsx('{excel_path}')").df()
     diff = test_data.compare(result)
     assert diff.empty, "Data should be the same"
+
+
+@pytest.fixture
+def toolkit_log(caplog):
+    logger = LoggerManager().get_logger()
+    logger.addHandler(caplog.handler)
+    yield caplog
+    logger.removeHandler(caplog.handler)
+
+
+def test_connection_attaches_warehouse_from_env_once(monkeypatch, toolkit_log):
+    monkeypatch.setenv(
+        "DEEPNOTE_WAREHOUSE_ATTACH_SQL",
+        "ATTACH ':memory:' AS warehouse; CREATE TABLE warehouse.t AS SELECT 1 AS a",
+    )
+
+    with fresh_duckdb_connection():
+        result = execute_duckdb_sql("SELECT a FROM warehouse.t", {})
+
+    assert result["a"].tolist() == [1]
+    assert "Failed to attach" not in toolkit_log.text
+
+
+def test_connection_without_warehouse_env_logs_no_attach_warning(
+    monkeypatch, toolkit_log
+):
+    monkeypatch.delenv("DEEPNOTE_WAREHOUSE_ATTACH_SQL", raising=False)
+
+    with fresh_duckdb_connection():
+        pass
+
+    assert "Failed to attach" not in toolkit_log.text
+
+
+def test_connection_survives_warehouse_attach_failure_and_warns_without_error_text(
+    monkeypatch, toolkit_log
+):
+    monkeypatch.setenv(
+        "DEEPNOTE_WAREHOUSE_ATTACH_SQL",
+        "ATTACH '/nonexistent/password=hunter2.db' AS warehouse",
+    )
+
+    with fresh_duckdb_connection() as conn:
+        result = conn.execute("SELECT 1").fetchone()
+
+    assert result == (1,)
+    assert "Failed to attach the workspace warehouse" in toolkit_log.text
+    assert "hunter2" not in toolkit_log.text
