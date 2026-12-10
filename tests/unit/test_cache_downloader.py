@@ -226,10 +226,10 @@ class TestDownloadDependency:
         version_path = tmp_path / release / f"python{py_ver}"
         version_path.mkdir(parents=True)
 
-        mock_aws = MagicMock()
-        mock_aws.stdout = MagicMock()
-        mock_aws.stderr = MagicMock(read=MagicMock(return_value=b""))
-        mock_aws.wait.return_value = 0
+        mock_curl = MagicMock()
+        mock_curl.stdout = MagicMock()
+        mock_curl.stderr = MagicMock(read=MagicMock(return_value=b""))
+        mock_curl.wait.return_value = 0
 
         mock_tar = MagicMock()
         mock_tar.wait.return_value = 0
@@ -237,19 +237,22 @@ class TestDownloadDependency:
         with (
             patch.object(_mod, "BASE_PATH", str(tmp_path)),
             patch.object(
-                _mod.subprocess, "Popen", side_effect=[mock_aws, mock_tar]
+                _mod.subprocess, "Popen", side_effect=[mock_curl, mock_tar]
             ) as mock_popen,
         ):
             download_dependency(release, py_ver, "fake-bucket")
 
         assert mock_popen.call_count == 2
         assert mock_popen.call_args_list[0][0][0] == [
-            "aws",
-            "s3",
-            "cp",
-            "--no-sign-request",
-            "s3://fake-bucket/deepnote-toolkit/v1.0.0/python3.11.tar",
-            "-",
+            "curl",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--connect-timeout",
+            "10",
+            "--retry",
+            "2",
+            "https://fake-bucket.s3.amazonaws.com/deepnote-toolkit/v1.0.0/python3.11.tar",
         ]
         assert mock_popen.call_args_list[1][0][0] == [
             "tar",
@@ -259,6 +262,29 @@ class TestDownloadDependency:
             str(version_path),
         ]
         assert (version_path / f"{py_ver}-done").exists()
+
+    def test_failed_download_raises_without_done_file(self, tmp_path):
+        """A failed curl must not leave a done file that marks the version cached."""
+        release = "v1.0.0"
+        py_ver = "3.11"
+        version_path = tmp_path / release / f"python{py_ver}"
+        version_path.mkdir(parents=True)
+
+        mock_curl = MagicMock()
+        mock_curl.stdout = MagicMock()
+        mock_curl.wait.return_value = 22
+
+        mock_tar = MagicMock()
+        mock_tar.wait.return_value = 0
+
+        with (
+            patch.object(_mod, "BASE_PATH", str(tmp_path)),
+            patch.object(_mod.subprocess, "Popen", side_effect=[mock_curl, mock_tar]),
+            pytest.raises(Exception, match="curl failed"),
+        ):
+            download_dependency(release, py_ver, "fake-bucket")
+
+        assert not (version_path / f"{py_ver}-done").exists()
 
     def test_downloads_from_oci_zstd_when_enabled(self, tmp_path):
         """The OCI zstd feature flag should stream regctl through zstd into tar."""

@@ -50,33 +50,43 @@ def download_dependency_from_s3(
     toolkit_index_bucket_name: str,
     version_path: str,
 ) -> None:
-    s3_path = f"s3://{toolkit_index_bucket_name}/deepnote-toolkit/{release_name}/python{python_version}.tar"
-    print(f"{datetime.datetime.now()}: Downloading {release_name} {s3_path}")
+    url = f"https://{toolkit_index_bucket_name}.s3.amazonaws.com/deepnote-toolkit/{release_name}/python{python_version}.tar"
+    print(f"{datetime.datetime.now()}: Downloading {release_name} {url}")
 
     with (
-        tempfile.TemporaryFile() as aws_process_stderr,
+        tempfile.TemporaryFile() as curl_process_stderr,
         tempfile.TemporaryFile() as tar_process_stderr,
     ):
-        aws_process = subprocess.Popen(
-            ["aws", "s3", "cp", "--no-sign-request", s3_path, "-"],
+        curl_process = subprocess.Popen(
+            [
+                "curl",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--connect-timeout",
+                "10",
+                "--retry",
+                "2",
+                url,
+            ],
             stdout=subprocess.PIPE,
-            stderr=aws_process_stderr,
+            stderr=curl_process_stderr,
         )
         tar_process = subprocess.Popen(
             ["tar", "-xf", "-", "-C", version_path],
-            stdin=aws_process.stdout,
+            stdin=curl_process.stdout,
             stdout=subprocess.DEVNULL,
             stderr=tar_process_stderr,
         )
-        aws_process.stdout.close()  # Allow aws_process to receive a SIGPIPE if tar_process exits.
+        curl_process.stdout.close()  # Allow curl_process to receive a SIGPIPE if tar_process exits.
         tar_process_returncode = tar_process.wait()
-        aws_process_returncode = aws_process.wait()
-        aws_process_stderr_bytes = _read_file(aws_process_stderr)
+        curl_process_returncode = curl_process.wait()
+        curl_process_stderr_bytes = _read_file(curl_process_stderr)
         tar_process_stderr_bytes = _read_file(tar_process_stderr)
 
-    if aws_process_returncode != 0:
+    if curl_process_returncode != 0:
         raise Exception(
-            f"Error downloading {release_name} (aws s3 command failed): aws stderr: {aws_process_stderr_bytes}, tar stderr: {tar_process_stderr_bytes}"
+            f"Error downloading {release_name} (curl failed): curl stderr: {curl_process_stderr_bytes}, tar stderr: {tar_process_stderr_bytes}"
         )
     if tar_process_returncode != 0:
         raise Exception(
@@ -84,7 +94,7 @@ def download_dependency_from_s3(
         )
 
     print(
-        f"{datetime.datetime.now()}: Done downloading {release_name} {s3_path} and extracting to {version_path}"
+        f"{datetime.datetime.now()}: Done downloading {release_name} {url} and extracting to {version_path}"
     )
 
 
