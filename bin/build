@@ -45,6 +45,7 @@ docker run \
   -e INSTALL_TOOLKIT_PACKAGE="false" \
   -e GENERATE_CONSTRAINTS_FILE="false" \
   -e PREFIX="$TMP_BUILD_PATH/server-libs" \
+  -e SKIP_PACKAGES_IN="$TMP_BUILD_PATH/kernel-libs/lib/python$PYTHON_VERSION/site-packages" \
    $IMAGE_NAME
 
 docker run \

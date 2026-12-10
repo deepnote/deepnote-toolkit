@@ -137,14 +137,15 @@ def set_jupyter_ipython_configs(
         os.environ["JUPYTER_CONFIG_DIR"] = str(jupyter_config_path)
         os.environ["JUPYTER_PREFER_ENV_PATH"] = "0"
 
-    # Bundle-specific additions
-    jupyter_path_server_bundle = os.path.join(
-        toolkit_bundle_path, "server-libs", "share", "jupyter"
+    # Bundle-specific additions. server-libs holds only the packages kernel-libs
+    # lacks, so scripts and Jupyter data come from both.
+    jupyter_path_server_bundle = os.pathsep.join(
+        os.path.join(toolkit_bundle_path, libs, "share", "jupyter")
+        for libs in ("server-libs", "kernel-libs")
     )
-    jupyter_bin_path = os.path.join(
-        toolkit_bundle_path,
-        "server-libs",
-        "bin",
+    jupyter_bin_path = os.pathsep.join(
+        os.path.join(toolkit_bundle_path, libs, "bin")
+        for libs in ("server-libs", "kernel-libs")
     )
 
     jupyter_path_deepnote_core = os.path.join(config_directory_path, "jupyter")
@@ -215,8 +216,12 @@ def bootstrap():
     else:
         toolkit_bundle_path = bundle_args.bundle_path
 
-    # Phase 3: Inject server site packages to sys.path so that installer can use them
-    sys.path.insert(0, get_server_site_package_path(toolkit_bundle_path))
+    # Phase 3: Inject server and kernel site packages to sys.path so that installer
+    # can use them. server-libs holds only the packages kernel-libs lacks.
+    sys.path[0:0] = [
+        get_server_site_package_path(toolkit_bundle_path),
+        get_kernel_site_package_path(toolkit_bundle_path),
+    ]
 
     # Phase 4: Persist effective configuration to a file for runtime (toolkit) consumption
     cfg: Optional[DeepnoteConfig] = None
@@ -270,6 +275,11 @@ def bootstrap():
     server_site_packages_path = get_server_site_package_path(toolkit_bundle_path)
     kernel_site_package_path = get_kernel_site_package_path(toolkit_bundle_path)
 
+    # The server process resolves server-libs, then kernel-libs, ahead of packages
+    # users install into the venv. Each conditional line inserts at index 0.
+    venv.import_package_bundle(
+        kernel_site_package_path, condition_env="DEEPNOTE_INCLUDE_SERVER_PACKAGES"
+    )
     venv.import_package_bundle(
         server_site_packages_path, condition_env="DEEPNOTE_INCLUDE_SERVER_PACKAGES"
     )

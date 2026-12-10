@@ -49,8 +49,9 @@ fi
 
 mkdir -p ${PREFIX}
 
-# Install all core libraries
-python -m pip install --prefix ${PREFIX} -r requirements.txt
+# Install all core libraries. pip skips requirements already satisfied by
+# packages in SKIP_PACKAGES_IN.
+PYTHONPATH="${SKIP_PACKAGES_IN:-}" python -m pip install --prefix ${PREFIX} -r requirements.txt
 rm requirements.txt
 
 # Replace shebangs with /usr/bin/env python to respect the python from current venv
