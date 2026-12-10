@@ -69,6 +69,9 @@ class TestImportPackageBundle:
         kernel_libs = "/tmp/python3.11/kernel-libs/lib/python3.11/site-packages"
 
         venv.import_package_bundle(
+            kernel_libs, condition_env="DEEPNOTE_INCLUDE_SERVER_PACKAGES"
+        )
+        venv.import_package_bundle(
             server_libs, condition_env="DEEPNOTE_INCLUDE_SERVER_PACKAGES"
         )
         venv.import_package_bundle(system_site, priority=True)
@@ -77,14 +80,16 @@ class TestImportPackageBundle:
         pth_file = Path(venv.site_packages_path) / "deepnote.pth"
         lines = pth_file.read_text().splitlines()
 
-        assert len(lines) == 3
-        # Line 1: server-libs conditional
+        assert len(lines) == 4
+        # Lines 1-2: kernel-libs and server-libs conditionals
         assert "DEEPNOTE_INCLUDE_SERVER_PACKAGES" in lines[0]
-        assert f"sys.path.insert(0, '{server_libs}')" in lines[0]
-        # Line 2: system with priority
-        assert f"sys.path.insert(0, '{system_site}')" in lines[1]
-        # Line 3: kernel plain path
-        assert lines[2].strip() == kernel_libs
+        assert f"sys.path.insert(0, '{kernel_libs}')" in lines[0]
+        assert "DEEPNOTE_INCLUDE_SERVER_PACKAGES" in lines[1]
+        assert f"sys.path.insert(0, '{server_libs}')" in lines[1]
+        # Line 3: system with priority
+        assert f"sys.path.insert(0, '{system_site}')" in lines[2]
+        # Line 4: kernel plain path
+        assert lines[3].strip() == kernel_libs
 
     def test_import_package_bundle_condition_env_and_priority_mutually_exclusive(
         self, venv
