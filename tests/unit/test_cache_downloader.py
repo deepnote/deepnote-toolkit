@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import os
 import shutil
@@ -22,7 +23,9 @@ _spec.loader.exec_module(_mod)
 
 cleanup_old_versions = _mod.cleanup_old_versions
 build_toolkit_bundle_ref = _mod.build_toolkit_bundle_ref
+build_toolkit_erofs_ref = _mod.build_toolkit_erofs_ref
 download_dependency = _mod.download_dependency
+download_erofs_image = _mod.download_erofs_image
 validate_download_config = _mod.validate_download_config
 
 
@@ -316,3 +319,150 @@ class TestDownloadDependency:
         mock_regctl.stdout.close.assert_called_once()
         mock_zstd.stdout.close.assert_called_once()
         assert (version_path / f"{py_ver}-done").exists()
+
+
+IMAGE_BYTES = b"erofs image bytes"
+IMAGE_SHA256 = hashlib.sha256(IMAGE_BYTES).hexdigest()
+
+
+def _mock_process(returncode=0, stdout_chunks=None):
+    process = MagicMock()
+    process.stdout = MagicMock()
+    if stdout_chunks is not None:
+        process.stdout.read.side_effect = stdout_chunks
+    process.wait.return_value = returncode
+    return process
+
+
+class TestDownloadErofsImage:
+    def test_validate_download_config_accepts_erofs_with_sha256(self):
+        validate_download_config("s3", "fake-bucket", None, "erofs", IMAGE_SHA256)
+
+    def test_validate_download_config_rejects_unknown_cache_format(self):
+        with pytest.raises(ValueError, match="unsupported TOOLKIT_CACHE_FORMAT"):
+            validate_download_config("s3", "fake-bucket", None, "squashfs")
+
+    @pytest.mark.parametrize("sha256", [None, "", "abc", IMAGE_SHA256.upper()])
+    def test_validate_download_config_rejects_invalid_erofs_sha256(self, sha256):
+        with pytest.raises(ValueError, match="TOOLKIT_EROFS_SHA256"):
+            validate_download_config("s3", "fake-bucket", None, "erofs", sha256)
+
+    def test_build_toolkit_erofs_ref(self):
+        assert (
+            build_toolkit_erofs_ref(
+                "v1.0.0", "registry.example.com/deepnote/toolkit-bundle"
+            )
+            == "registry.example.com/deepnote/toolkit-bundle:v1.0.0-erofs"
+        )
+
+    def test_downloads_and_verifies_from_s3(self, tmp_path):
+        mock_aws = _mock_process()
+        mock_zstd = _mock_process(stdout_chunks=[IMAGE_BYTES[:5], IMAGE_BYTES[5:], b""])
+
+        with (
+            patch.object(_mod, "BASE_PATH", str(tmp_path)),
+            patch.object(
+                _mod.subprocess, "Popen", side_effect=[mock_aws, mock_zstd]
+            ) as mock_popen,
+        ):
+            download_erofs_image("v1.0.0", IMAGE_SHA256, "fake-bucket")
+
+        assert mock_popen.call_args_list[0][0][0] == [
+            "aws",
+            "s3",
+            "cp",
+            "--no-sign-request",
+            "s3://fake-bucket/deepnote-toolkit/v1.0.0/toolkit.erofs.zst",
+            "-",
+        ]
+        assert mock_popen.call_args_list[1][0][0] == ["zstd", "-dc"]
+        assert (tmp_path / "v1.0.0.erofs").read_bytes() == IMAGE_BYTES
+        assert (tmp_path / "v1.0.0.erofs.sha256").read_text() == f"{IMAGE_SHA256}\n"
+        assert sorted(p.name for p in tmp_path.iterdir()) == [
+            "v1.0.0.erofs",
+            "v1.0.0.erofs.sha256",
+        ]
+
+    def test_downloads_and_verifies_from_oci_zstd(self, tmp_path):
+        mock_regctl = _mock_process()
+        mock_zstd = _mock_process(stdout_chunks=[IMAGE_BYTES, b""])
+
+        with (
+            patch.object(_mod, "BASE_PATH", str(tmp_path)),
+            patch.object(
+                _mod.subprocess, "Popen", side_effect=[mock_regctl, mock_zstd]
+            ) as mock_popen,
+        ):
+            download_erofs_image(
+                "v1.0.0",
+                IMAGE_SHA256,
+                None,
+                download_method="oci-zstd",
+                oci_repository="registry.example.com/deepnote/toolkit-bundle",
+            )
+
+        assert mock_popen.call_args_list[0][0][0] == [
+            "regctl",
+            "artifact",
+            "get",
+            "--file",
+            "toolkit.erofs.zst",
+            "registry.example.com/deepnote/toolkit-bundle:v1.0.0-erofs",
+        ]
+        mock_regctl.stdout.close.assert_called_once()
+        assert (tmp_path / "v1.0.0.erofs").read_bytes() == IMAGE_BYTES
+
+    def test_checksum_mismatch_leaves_no_files(self, tmp_path):
+        mock_zstd = _mock_process(stdout_chunks=[b"tampered", b""])
+
+        with (
+            patch.object(_mod, "BASE_PATH", str(tmp_path)),
+            patch.object(
+                _mod.subprocess, "Popen", side_effect=[_mock_process(), mock_zstd]
+            ),
+            pytest.raises(Exception, match="checksum mismatch"),
+        ):
+            download_erofs_image("v1.0.0", IMAGE_SHA256, "fake-bucket")
+
+        assert list(tmp_path.iterdir()) == []
+
+    def test_source_failure_leaves_no_files(self, tmp_path):
+        mock_aws = _mock_process(returncode=1)
+        mock_zstd = _mock_process(stdout_chunks=[b""])
+
+        with (
+            patch.object(_mod, "BASE_PATH", str(tmp_path)),
+            patch.object(_mod.subprocess, "Popen", side_effect=[mock_aws, mock_zstd]),
+            pytest.raises(Exception, match="aws command failed"),
+        ):
+            download_erofs_image("v1.0.0", IMAGE_SHA256, "fake-bucket")
+
+        assert list(tmp_path.iterdir()) == []
+
+    def test_skips_download_when_marker_matches(self, tmp_path):
+        (tmp_path / "v1.0.0.erofs").write_bytes(IMAGE_BYTES)
+        (tmp_path / "v1.0.0.erofs.sha256").write_text(f"{IMAGE_SHA256}\n")
+
+        with (
+            patch.object(_mod, "BASE_PATH", str(tmp_path)),
+            patch.object(_mod.subprocess, "Popen") as mock_popen,
+        ):
+            download_erofs_image("v1.0.0", IMAGE_SHA256, "fake-bucket")
+
+        mock_popen.assert_not_called()
+
+    def test_downloads_again_when_marker_differs(self, tmp_path):
+        (tmp_path / "v1.0.0.erofs").write_bytes(b"old image")
+        (tmp_path / "v1.0.0.erofs.sha256").write_text(f"{'0' * 64}\n")
+        mock_zstd = _mock_process(stdout_chunks=[IMAGE_BYTES, b""])
+
+        with (
+            patch.object(_mod, "BASE_PATH", str(tmp_path)),
+            patch.object(
+                _mod.subprocess, "Popen", side_effect=[_mock_process(), mock_zstd]
+            ),
+        ):
+            download_erofs_image("v1.0.0", IMAGE_SHA256, "fake-bucket")
+
+        assert (tmp_path / "v1.0.0.erofs").read_bytes() == IMAGE_BYTES
+        assert (tmp_path / "v1.0.0.erofs.sha256").read_text() == f"{IMAGE_SHA256}\n"
