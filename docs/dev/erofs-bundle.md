@@ -36,6 +36,22 @@ The CD workflow uploads the image to the staging bucket for each build. It uploa
 
 The `push-toolkit-erofs` job calculates the SHA-256 checksum of the uncompressed image. The job writes the checksum to its log and to its `sha256` output. Decompress the image before you calculate the checksum.
 
+The release jobs write the checksum to app-config as `global.deepnote.toolkit.erofsSha256`. They write it in the same commit as `global.deepnote.toolkit.version`.
+
+## Download
+
+The cache downloader (`dockerfiles/cache-downloader`) can download the image. Set these environment variables:
+
+| Variable                  | Value                                          |
+| ------------------------- | ---------------------------------------------- |
+| `TOOLKIT_CACHE_FORMAT`    | `erofs`. The default is `tar`.                 |
+| `TOOLKIT_EROFS_SHA256`    | The SHA-256 checksum of the uncompressed image |
+| `TOOLKIT_DOWNLOAD_METHOD` | `s3` or `oci-zstd`                             |
+
+The downloader writes the image to `<release>.erofs` only if its checksum is correct. It then writes the checksum to `<release>.erofs.sha256`. If these two files are already there with the same checksum, the downloader does not download the image again.
+
+The downloader does not remove old images.
+
 ## Reproducible build
 
 The same bundle tars always give the same image. The build sets these values:
