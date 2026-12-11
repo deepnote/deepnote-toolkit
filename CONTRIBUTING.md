@@ -27,8 +27,8 @@ Start by [forking the repository](https://github.com/deepnote/deepnote-toolkit/f
 3. Set up venv for development package:
 
     ```bash
-    # If Python 3.10 is available, point Poetry to it
-    $ poetry env use 3.10
+    # If Python 3.11 is available, point Poetry to it
+    $ poetry env use 3.11
     ```
 
 4. Verify the virtual environment location:
@@ -182,7 +182,7 @@ Each PR creates a review application for testing. Access it via GitHub checks. M
 
 We use Docker to ensure reproducible environments due to Jupyter libraries' binary dependencies:
 
-- `builder.Dockerfile`: Creates Python package bundles for different versions (3.10-3.14), generates kernel and server bundles, and packages the toolkit for distribution using Poetry.
+- `builder.Dockerfile`: Creates Python package bundles for different versions (3.11-3.14), generates kernel and server bundles, and packages the toolkit for distribution using Poetry.
 
 - `test.Dockerfile`: Provides consistent test environment for running unit and integration tests across Python versions using nox. Used both locally and in CI/CD pipeline.
 

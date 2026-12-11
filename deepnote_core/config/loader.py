@@ -4,13 +4,9 @@ import argparse
 import copy
 import json
 import os
+import tomllib
 from pathlib import Path
 from typing import Any, Optional
-
-try:
-    import tomllib  # py311+
-except ImportError:  # pragma: no cover - for <3.11
-    import tomli as tomllib  # type: ignore[import-not-found, no-redef]
 
 import yaml
 
