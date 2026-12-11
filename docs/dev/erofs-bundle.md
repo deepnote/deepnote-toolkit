@@ -54,7 +54,7 @@ The downloader does not remove old images.
 
 ## Reproducible build
 
-The same bundle tars always give the same image. The build sets these values:
+The same bundle tars always give the same image with the same erofs-utils version. The `push-toolkit-erofs` job pins that version in `EROFS_UTILS_VERSION`, and runs on the Ubuntu release that provides it. The build sets these values:
 
 - All timestamps are 0.
 - The filesystem UUID is the nil UUID (all zeros).
