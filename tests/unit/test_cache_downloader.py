@@ -466,3 +466,28 @@ class TestDownloadErofsImage:
 
         assert (tmp_path / "v1.0.0.erofs").read_bytes() == IMAGE_BYTES
         assert (tmp_path / "v1.0.0.erofs.sha256").read_text() == f"{IMAGE_SHA256}\n"
+
+    def test_marker_write_failure_leaves_no_stale_marker(self, tmp_path):
+        old_sha256 = "0" * 64
+        (tmp_path / "v1.0.0.erofs").write_bytes(b"old image")
+        (tmp_path / "v1.0.0.erofs.sha256").write_text(f"{old_sha256}\n")
+        mock_zstd = _mock_process(stdout_chunks=[IMAGE_BYTES, b""])
+        real_replace = os.replace
+
+        def replace(src, dst):
+            if str(dst).endswith(".erofs.sha256"):
+                raise OSError("interrupted")
+            real_replace(src, dst)
+
+        with (
+            patch.object(_mod, "BASE_PATH", str(tmp_path)),
+            patch.object(
+                _mod.subprocess, "Popen", side_effect=[_mock_process(), mock_zstd]
+            ),
+            patch.object(_mod.os, "replace", side_effect=replace),
+            pytest.raises(OSError, match="interrupted"),
+        ):
+            download_erofs_image("v1.0.0", IMAGE_SHA256, "fake-bucket")
+
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["v1.0.0.erofs"]
+        assert (tmp_path / "v1.0.0.erofs").read_bytes() == IMAGE_BYTES

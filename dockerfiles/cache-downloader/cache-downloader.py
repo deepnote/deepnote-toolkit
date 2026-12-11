@@ -329,6 +329,10 @@ def download_erofs_image(
             raise Exception(
                 f"checksum mismatch for {source}: expected {expected_sha256}, got {sha256}"
             )
+        # The marker always matches the image next to it, also when a run stops
+        # between the renames below
+        marker_path.unlink(missing_ok=True)
+        _fsync_directory(base_path)
         os.replace(image_tmp_path, image_path)
         _fsync_directory(base_path)
 
