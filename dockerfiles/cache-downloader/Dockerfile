@@ -1,6 +1,6 @@
 FROM alpine:3.22
 
-RUN apk add --no-cache bash aws-cli ca-certificates python3 zstd
+RUN apk add --no-cache bash ca-certificates curl python3 zstd
 
 COPY --from=docker.io/regclient/regctl:v0.11.5 /regctl /usr/local/bin/regctl
 
