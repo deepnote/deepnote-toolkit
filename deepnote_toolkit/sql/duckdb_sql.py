@@ -1,4 +1,5 @@
 import sys
+from typing import Optional
 
 import duckdb
 from duckdb_extensions import import_extension
@@ -11,21 +12,32 @@ _DEEPNOTE_DUCKDB_CONNECTION = None
 _DEFAULT_DUCKDB_SAMPLE_SIZE = 20_000
 
 
-def execute_duckdb_sql(query, bind_params):
+def execute_duckdb_sql(query, bind_params, sql_version: Optional[int] = None):
     """
     Executes a SQL query using DuckDB and returns the result as a DataFrame.
 
     Args:
         query (str): The SQL query to execute.
         bind_params (dict): A dictionary of parameters to bind to the query.
+        sql_version (int, optional): The SQL block's `deepnote_sql_version`. None or 1
+            keeps the DuckDB 1.4 results of blocks created before DuckDB 2.0; 2 uses
+            DuckDB's defaults.
+
+    Raises:
+        ValueError: If sql_version is not None, 1 or 2.
     """
     duckdb_connection = _get_duckdb_connection()
+    _apply_sql_version(duckdb_connection, sql_version)
     try:
         return duckdb_connection.execute(query, parameters=bind_params).df()
-    except duckdb.InvalidInputException:
+    except duckdb.InvalidInputException as e:
         # duckdb raises a InvalidInputException when it cannot correctly infer
         # a column type from the first 1000 rows. We'll retry the query with a larger sample size
         # https://stackoverflow.com/q/75352219/2761695
+        # Since DuckDB 2.0 division by zero raises it too, and a rerun would repeat the
+        # block's earlier statements.
+        if "Division by zero" in str(e):
+            raise
         try:
             _set_sample_size(duckdb_connection, sys.maxsize)
             return duckdb_connection.execute(query, parameters=bind_params).df()
@@ -95,6 +107,28 @@ def _attach_warehouse(conn: duckdb.DuckDBPyConnection) -> None:
         # DuckDB errors can quote the attach SQL, which carries credentials.
         LoggerManager().get_logger().warning(
             "Failed to attach the workspace warehouse: %s", type(e).__name__
+        )
+
+
+def _apply_sql_version(
+    conn: duckdb.DuckDBPyConnection, sql_version: Optional[int]
+) -> None:
+    if sql_version not in (None, 1, 2):
+        raise ValueError(f"Unsupported deepnote_sql_version: {sql_version}")
+    # A DuckDB installed in the project can shadow the toolkit's; before 2.0 it has
+    # the 1.4 results and neither setting.
+    if Version(duckdb.__version__) < Version("2.0.0"):
+        return
+
+    # DuckDB 2.0 changed these results without raising an error.
+    if sql_version == 2:
+        conn.execute(
+            "RESET regex_match_operator_semantics; RESET legacy_disable_null_type"
+        )
+    else:
+        conn.execute(
+            "SET regex_match_operator_semantics = 'full'; "
+            "SET legacy_disable_null_type = true"
         )
 
 
