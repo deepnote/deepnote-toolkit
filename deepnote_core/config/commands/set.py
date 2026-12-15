@@ -5,14 +5,10 @@ import os
 import stat
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 import toml
-
-try:
-    import tomllib  # type: ignore[import-not-found]
-except ImportError:
-    import tomli as tomllib  # type: ignore[import-not-found,no-redef]
 
 from ..loader import ConfigurationLoader
 from ..xdg_paths import XDGPaths

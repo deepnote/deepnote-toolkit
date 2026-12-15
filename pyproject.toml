@@ -15,7 +15,7 @@ maintainers = [
 ]
 readme = "README.md"
 license = {text = "Apache-2.0"}
-requires-python = ">=3.10.0,<3.15"
+requires-python = ">=3.11.0,<3.15"
 keywords = [
     "deepnote",
     "jupyter",
@@ -35,7 +35,6 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Information Analysis",
     "Topic :: Scientific/Engineering :: Visualization",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -50,7 +49,6 @@ dependencies = [
     "pandas>=2.1.0,<2.3; python_version == '3.12'",
     "pandas>=2.2.3,<2.3; python_version == '3.13'",
     "pandas>=2.3.3,<3; python_version >= '3.14'",
-    "numpy>=1.23,<2; python_version == '3.10'",
     "numpy>=1.24,<2; python_version == '3.11'",
     "numpy>=1.26.0,<2; python_version == '3.12'",
     "numpy>=2.1.0,<3; python_version == '3.13'",
@@ -64,13 +62,11 @@ dependencies = [
     "duckdb-extension-excel>=1.4.2,<1.5.0",
     "google-cloud-bigquery-storage>=2.33.1,<3",
 
-    "pyarrow>=14.0.1,<=17.0.0; python_version == '3.10' and sys_platform != 'darwin'",  # 14.0.1 fixes CVE-2023-47248
-    "pyarrow>=16.0.0,<18.0.0; python_version == '3.10' and sys_platform == 'darwin'",
     "pyarrow>=14.0.1,<=17.0.0; python_version == '3.11' and sys_platform != 'darwin'",  # 14.0.1 fixes CVE-2023-47248
     "pyarrow>=16.0.0,<=18.0.0; python_version == '3.11' and sys_platform == 'darwin'",
     # pyarrow 26 requires NumPy 2 at import time without declaring it, and 3.12 is on numpy<2.
     "pyarrow>=23.0.1,<26; python_version == '3.12'",
-    "pyarrow>=23.0.1; python_version >= '3.13'",  # 3.10/3.11 stay <17 via databricks-sqlalchemy 1.x (SQLAlchemy 1.x compat)
+    "pyarrow>=23.0.1; python_version >= '3.13'",  # 3.11 stays <17 via databricks-sqlalchemy 1.x (SQLAlchemy 1.x compat)
 
     "db-dtypes>=1.2.0,<1.4",
 
@@ -88,20 +84,17 @@ dependencies = [
     "sqlparse>=0.6.0,<0.7",
     "pymysql>=1.1.1,<1.2",
     "pymongo>=4.18.3,<5",  # 4.18.3 fixes CVE-2026-106435
-    "dnspython>=2.9.2,<3.0; python_version >= '3.11'",  # 2.9.2 fixes CVE-2026-128089 (transitive via pymongo)
-    "dnspython>=2.7.0,<3.0; python_version < '3.11'",  # dnspython 2.9.0 requires Python 3.11
+    "dnspython>=2.9.2,<3.0",  # 2.9.2 fixes CVE-2026-128089 (transitive via pymongo)
     "paramiko>=5.0.0,<6",
     "sqlalchemy<2; python_version <= '3.11'",
     "sqlalchemy>=2.0.45,<3; python_version >= '3.12'",
     "snowflake-sqlalchemy>=1.11.0,<2",  # 1.11.0 fixes PYSEC-2026-3921 (SQL injection, local file read)
-    "snowflake-connector-python>=4.8.1,<5; python_version >= '3.11'",  # first release that allows filelock 4
-    "snowflake-connector-python>=4.7.3,<5; python_version < '3.11'",  # 4.7.3 fixes CVE-2026-86597
+    "snowflake-connector-python>=4.8.1,<5",  # first release that allows filelock 4
     "sqlalchemy-spanner>=1.6.2,<2",
     "clickhouse-sqlalchemy>0,<0.4",
     "sqlalchemy-bigquery>1.6.1,<1.13; python_version < '3.13'",
     "sqlalchemy-bigquery>=1.15.0,<1.20; python_version >= '3.13'",
-    "zstd>1.5.5.1; python_version == '3.10'",
-    "zstd>1.5.7.0; python_version >= '3.11'",
+    "zstd>1.5.7.0",
     # Redshift's fork and upstream share sqlalchemy_redshift; install only one.
     "deepnote-sqlalchemy-redshift==0.8.17; python_version < '3.12'",
     "sqlalchemy-redshift>=1.0.0; python_version >= '3.12'",
@@ -134,8 +127,7 @@ dependencies = [
     # so we keep vl-convert version pinned as well
     "vl-convert-python==1.7.0",
     "deepnote-vegafusion>=2.1.1,<3",
-    "matplotlib-inline>=0.1.7,<0.2.0; python_version <= '3.10'",  # 0.2.0 is not compatible with matplotlib 3.6.3 on Python <=3.10
-    "matplotlib-inline>=0.2.1,<0.3.0; python_version >= '3.11'",
+    "matplotlib-inline>=0.2.1,<0.3.0",
 
     # Security constraint updates for transitive dependencies
     "urllib3>=2.8.0,<3",  # 2.8.0 fixes PYSEC-2026-4175, PYSEC-2026-4176, PYSEC-2026-4177
@@ -143,18 +135,15 @@ dependencies = [
     "cryptography>=50.0.0,<51",
     "protobuf>=5.29.6,<6",
     "requests>=2.32.4,<3",
-    "tornado>=6.6.1,<7; python_version >= '3.11'",  # 6.6.1 fixes CVE-2026-126347
-    "tornado>=6.5.9,<7; python_version < '3.11'",  # tornado 6.6 requires Python 3.11
-    "filelock>=4.3.0,<5; python_version >= '3.11'",  # 4.3.0 fixes CVE-2026-144395 and 29 other advisories
-    "filelock==3.20.3; python_version < '3.11'",  # later releases for Python 3.10 carry more advisories, and 4.3.0 requires Python 3.11
+    "tornado>=6.6.1,<7",  # 6.6.1 fixes CVE-2026-126347
+    "filelock>=4.3.0,<5",  # 4.3.0 fixes CVE-2026-144395 and 29 other advisories
     "pyjwt>=2.15.0,<3",  # 2.15.0 fixes PYSEC-2026-4140..4152, PYSEC-2026-4183
     "fsspec>=2026.6.0",  # 2026.6.0 fixes CVE-2026-104851 (transitive via pyathena)
     "certifi>=2026.10.19",  # 2026.10.19 fixes PYSEC-2026-4320 (transitive via requests)
     "oauthlib>=4.0.1,<5",  # 4.0.1 fixes CVE-2026-49272 (transitive via databricks-sql-connector)
     "pynacl>=1.6.2,<2",  # https://github.com/deepnote/deepnote-toolkit/security/dependabot/8
     "pyopenssl>=26.4.0,<27",  # https://github.com/deepnote/deepnote-toolkit/security/dependabot/21
-    "pillow>=13.0.0,<14; python_version >= '3.11'",  # 13.0.0 fixes GHSA-78g4-xqwv-q3g8 and 36 other advisories
-    "pillow>=12.3.0,<13; python_version < '3.11'",  # pillow 13 requires Python 3.11
+    "pillow>=13.0.0,<14",  # 13.0.0 fixes GHSA-78g4-xqwv-q3g8 and 36 other advisories
     "mistune>=3.3.0,<4",  # https://github.com/deepnote/deepnote-toolkit/security/dependabot/46 https://github.com/deepnote/deepnote-toolkit/security/dependabot/54
     "nbconvert>=7.17.1,<8",  # https://github.com/deepnote/deepnote-toolkit/security/dependabot/37 https://github.com/deepnote/deepnote-toolkit/security/dependabot/38
     "GitPython>=3.2.1,<4",  # 3.2.1 fixes CVE-2026-114145
@@ -171,7 +160,6 @@ dependencies = [
     "pydantic>=2.8.0,<3; python_version == '3.13'",
     "pydantic>=2.12,<3; python_version >= '3.14'",
     "pyyaml>=6,<7",
-    "tomli>=2,<3; python_version < '3.11'",
     "toml>=0.10.0,<1.0.0",
 
     # Compatibility constraints for transitive dependencies
@@ -193,8 +181,7 @@ server = [
     "jupyter-server==2.21.0",  # 2.21.0 fixes PYSEC-2026-4054
     "jupyter-server-terminals==0.5.3",
     "jupyter-resource-usage>=1.1.0,<2.0.0",
-    "streamlit>=1.66.1,<2.0.0; python_version >= '3.11'",  # first release that allows pillow 13
-    "streamlit>=1.40.0,<2.0.0; python_version < '3.11'",
+    "streamlit>=1.66.1,<2.0.0",  # first release that allows pillow 13
     "deepnote-python-lsp-server==1.13.1.1",
     "parso>=0.8.5,<0.9; python_version >= '3.14'",
     "pywinpty>=3.0.1; python_version >= '3.14' and sys_platform == 'win32'",
@@ -205,7 +192,6 @@ server = [
     "pydantic>=2.8.0,<3; python_version == '3.13'",
     "pydantic>=2.12,<3; python_version >= '3.14'",
     "pyyaml>=6,<7",
-    "tomli>=2,<3; python_version < '3.11'",
     "toml>=0.10.0,<1.0.0"
 ]
 
@@ -245,8 +231,7 @@ dev = [
     "pyproj>=3.7.2; python_version >= '3.14'",
     "shapely>=2.1.2; python_version >= '3.14'",
     "nox>=2025.11.12,<2026.0.0",
-    "virtualenv>=21.14.13; python_version >= '3.11'",
-    "virtualenv>=20.36.1,<21; python_version < '3.11'",
+    "virtualenv>=21.14.13",
     "poetry-dynamic-versioning>=1.4.0,<2.0.0",
     "twine>=6.1.0,<7.0.0",
     "codespell>=2.3.0,<3.0.0",
