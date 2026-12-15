@@ -128,8 +128,10 @@ def test_excel_extension_roundtrip(duckdb_connection, tmp_path):
 
     assert excel_path.exists(), "Excel file should be created"
 
-    # read with spatial extension
-    result = duckdb_connection.execute(f"SELECT * FROM st_read('{excel_path}')").df()
+    # read with spatial extension, which since 2.0 prepends GDAL's feature id
+    result = duckdb_connection.execute(
+        f"SELECT * EXCLUDE (OGC_FID) FROM st_read('{excel_path}')"
+    ).df()
     diff = test_data.compare(result)
     assert diff.empty, "Data should be the same"
 
