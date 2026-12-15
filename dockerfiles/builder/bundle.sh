@@ -51,8 +51,12 @@ mkdir -p ${PREFIX}
 
 # Install all core libraries. pip skips requirements already satisfied by
 # packages in SKIP_PACKAGES_IN.
-PYTHONPATH="${SKIP_PACKAGES_IN:-}" python -m pip install --prefix ${PREFIX} -r requirements.txt
+PYTHONPATH="${SKIP_PACKAGES_IN:-}" python -m pip install --no-compile --prefix ${PREFIX} -r requirements.txt
 rm requirements.txt
+
+# Unchecked-hash .pyc files don't depend on source mtimes, which are 0 in the
+# EROFS image. As with pip, files that fail to compile are skipped.
+python -m compileall -q -j 0 --invalidation-mode unchecked-hash "${PREFIX}/lib" || true
 
 # Replace shebangs with /usr/bin/env python to respect the python from current venv
 find ${PREFIX}/bin -type f -exec sed -i '1 s|^#!.*python[0-9.]*|#!/usr/bin/env python|' {} +

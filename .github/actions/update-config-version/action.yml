@@ -185,10 +185,10 @@ runs:
             exit 1
           fi
 
-          # Validate version format (semver or commit SHA)
-          if [[ ! "$value" =~ ^(v?[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?|[0-9a-f]{7,40})$ ]]; then
+          # Validate version format (semver, commit SHA or sha256 checksum)
+          if [[ ! "$value" =~ ^(v?[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?|[0-9a-f]{7,40}|[0-9a-f]{64})$ ]]; then
             echo "ERROR: Invalid version format: $value"
-            echo "Version must be semantic version (e.g., 1.2.3, v1.2.3) or commit SHA"
+            echo "Version must be semantic version (e.g., 1.2.3, v1.2.3), commit SHA or sha256 checksum"
             exit 1
           fi
 
