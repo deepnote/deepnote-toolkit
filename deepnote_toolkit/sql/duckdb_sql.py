@@ -102,6 +102,8 @@ def _attach_warehouse(conn: duckdb.DuckDBPyConnection) -> None:
         return
 
     try:
+        # The platform sets the attach SQL, and kernel users can already run any SQL.
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
         conn.execute(attach_sql)
     except Exception as e:
         # DuckDB errors can quote the attach SQL, which carries credentials.
