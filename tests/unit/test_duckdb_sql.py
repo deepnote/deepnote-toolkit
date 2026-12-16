@@ -1,13 +1,17 @@
 from contextlib import contextmanager
 from unittest import mock
 
+import duckdb
 import pandas as pd
 import pytest
 
+from deepnote_toolkit.logging import LoggerManager
 from deepnote_toolkit.sql.duckdb_sql import (
+    _apply_sql_version,
     _get_duckdb_connection,
     _set_sample_size,
     _set_scan_all_frames,
+    execute_duckdb_sql,
 )
 
 
@@ -126,8 +130,10 @@ def test_excel_extension_roundtrip(duckdb_connection, tmp_path):
 
     assert excel_path.exists(), "Excel file should be created"
 
-    # read with spatial extension
-    result = duckdb_connection.execute(f"SELECT * FROM st_read('{excel_path}')").df()
+    # read with spatial extension, which since 2.0 prepends GDAL's feature id
+    result = duckdb_connection.execute(
+        f"SELECT * EXCLUDE (OGC_FID) FROM st_read('{excel_path}')"
+    ).df()
     diff = test_data.compare(result)
     assert diff.empty, "Data should be the same"
 
@@ -135,3 +141,106 @@ def test_excel_extension_roundtrip(duckdb_connection, tmp_path):
     result = duckdb_connection.execute(f"SELECT * FROM read_xlsx('{excel_path}')").df()
     diff = test_data.compare(result)
     assert diff.empty, "Data should be the same"
+
+
+def test_tilde_operator_follows_the_block_sql_version(duckdb_connection):
+    query = "SELECT 'abc' ~ 'b' AS v"
+
+    assert execute_duckdb_sql(query, {})["v"].tolist() == [False]
+    assert execute_duckdb_sql(query, {}, sql_version=2)["v"].tolist() == [True]
+    assert execute_duckdb_sql(query, {}, sql_version=1)["v"].tolist() == [False]
+
+
+def test_untyped_null_column_follows_the_block_sql_version(duckdb_connection):
+    query = "SELECT NULL AS v"
+
+    assert execute_duckdb_sql(query, {})["v"].dtype == "Int32"
+    assert execute_duckdb_sql(query, {}, sql_version=2)["v"].dtype == "object"
+    assert execute_duckdb_sql(query, {}, sql_version=1)["v"].dtype == "Int32"
+
+
+def test_sql_version_sends_no_settings_to_duckdb_before_2_0():
+    conn = mock.create_autospec(duckdb.DuckDBPyConnection, instance=True)
+
+    with mock.patch.object(duckdb, "__version__", "1.4.4"):
+        _apply_sql_version(conn, None)
+        _apply_sql_version(conn, 2)
+
+    conn.execute.assert_not_called()
+
+
+def test_unsupported_sql_version_raises(duckdb_connection):
+    with pytest.raises(ValueError, match="Unsupported deepnote_sql_version: 3"):
+        execute_duckdb_sql("SELECT 1", {}, sql_version=3)
+
+
+def test_retries_with_a_full_sample_when_an_unsampled_value_breaks_type_detection(
+    duckdb_connection,
+):
+    # At the default sample size DuckDB inspects only every 10th of these rows.
+    values = [1] * 200_001
+    values[12_347] = "x"
+    duckdb_connection.register(
+        "mixed_values", pd.DataFrame({"v": pd.Series(values, dtype=object)})
+    )
+
+    result = execute_duckdb_sql("SELECT count(v) AS c FROM mixed_values", {})
+
+    assert result["c"].tolist() == [200_001]
+
+
+def test_division_by_zero_does_not_rerun_earlier_statements(duckdb_connection):
+    execute_duckdb_sql("CREATE TABLE log (i INTEGER)", {})
+
+    with pytest.raises(duckdb.InvalidInputException, match="Division by zero"):
+        execute_duckdb_sql("INSERT INTO log VALUES (1); SELECT i // 0 FROM log", {})
+
+    assert execute_duckdb_sql("SELECT count(*) AS c FROM log", {})["c"].tolist() == [1]
+
+
+@pytest.fixture
+def toolkit_log(caplog):
+    logger = LoggerManager().get_logger()
+    logger.addHandler(caplog.handler)
+    yield caplog
+    logger.removeHandler(caplog.handler)
+
+
+def test_connection_attaches_warehouse_from_env_once(monkeypatch, toolkit_log):
+    monkeypatch.setenv(
+        "DEEPNOTE_WAREHOUSE_ATTACH_SQL",
+        "ATTACH ':memory:' AS warehouse; CREATE TABLE warehouse.t AS SELECT 1 AS a",
+    )
+
+    with fresh_duckdb_connection():
+        result = execute_duckdb_sql("SELECT a FROM warehouse.t", {})
+
+    assert result["a"].tolist() == [1]
+    assert "Failed to attach" not in toolkit_log.text
+
+
+def test_connection_without_warehouse_env_logs_no_attach_warning(
+    monkeypatch, toolkit_log
+):
+    monkeypatch.delenv("DEEPNOTE_WAREHOUSE_ATTACH_SQL", raising=False)
+
+    with fresh_duckdb_connection():
+        pass
+
+    assert "Failed to attach" not in toolkit_log.text
+
+
+def test_connection_survives_warehouse_attach_failure_and_warns_without_error_text(
+    monkeypatch, toolkit_log
+):
+    monkeypatch.setenv(
+        "DEEPNOTE_WAREHOUSE_ATTACH_SQL",
+        "ATTACH '/nonexistent/password=hunter2.db' AS warehouse",
+    )
+
+    with fresh_duckdb_connection() as conn:
+        result = conn.execute("SELECT 1").fetchone()
+
+    assert result == (1,)
+    assert "Failed to attach the workspace warehouse" in toolkit_log.text
+    assert "hunter2" not in toolkit_log.text

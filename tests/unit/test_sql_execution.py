@@ -79,6 +79,17 @@ class TestExecuteSql(TestCase):
         assert result is not None
         self.assertEqual(result.iloc[0]["value"], "%")
 
+    def test_duckdb_uses_the_block_sql_version(self):
+        os.environ["SQL_DEEPNOTE_DATAFRAME_SQL"] = (
+            '{"url":"deepnote+duckdb:///:memory:","params":{},"param_style":"qmark"}'
+        )
+
+        result = execute_sql(
+            "SELECT 'abc' ~ 'b' AS v", "SQL_DEEPNOTE_DATAFRAME_SQL", sql_version=2
+        )
+
+        self.assertEqual(result["v"].tolist(), [True])
+
     @mock.patch("deepnote_toolkit.sql.sql_execution._execute_sql_on_engine")
     @mock.patch("sqlalchemy.engine.create_engine")
     def test_delete_sql_that_doesnt_produce_a_dataframe(

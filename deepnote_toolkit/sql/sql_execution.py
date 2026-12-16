@@ -103,6 +103,7 @@ def execute_sql_with_connection_json(
     audit_sql_comment="",
     sql_cache_mode="cache_disabled",
     return_variable_type="dataframe",
+    sql_version: Optional[int] = None,
 ):
     """
     Executes a SQL query using the given connection JSON (string).
@@ -112,6 +113,7 @@ def execute_sql_with_connection_json(
     :param sql_alchemy_json: String containing JSON with the connection details.
                              Mandatory fields: url, params, param_style
     :param sql_cache_mode: SQL caching setting for the query. Possible values: "cache_disabled", "always_write", "read_or_write"
+    :param sql_version: The SQL block's deepnote_sql_version. Only DataFrame SQL uses it: None or 1 keeps DuckDB 1.4 results, 2 uses DuckDB's defaults
     :return: Pandas dataframe with the result
     """
 
@@ -222,6 +224,7 @@ def execute_sql_with_connection_json(
             sql_cache_mode,
             return_variable_type,
             query_preview_source,
+            sql_version,
         )
 
 
@@ -231,6 +234,7 @@ def execute_sql(
     audit_sql_comment="",
     sql_cache_mode="cache_disabled",
     return_variable_type="dataframe",
+    sql_version: Optional[int] = None,
 ):
     """
     Wrapper around execute_sql_with_connection_json which reads the connection JSON from
@@ -238,6 +242,7 @@ def execute_sql(
     :param template: Templated SQL
     :param sql_alchemy_json_env_var: Name of the environment variable containing the connection JSON
     :param sql_cache_mode: SQL caching setting for the query. Possible values: "cache_disabled", "always_write", "read_or_write"
+    :param sql_version: The SQL block's deepnote_sql_version. Only DataFrame SQL uses it: None or 1 keeps DuckDB 1.4 results, 2 uses DuckDB's defaults
     :return: Pandas dataframe with the result
     """
 
@@ -261,6 +266,7 @@ def execute_sql(
         audit_sql_comment=audit_sql_comment,
         sql_cache_mode=sql_cache_mode,
         return_variable_type=return_variable_type,
+        sql_version=sql_version,
     )
 
 
@@ -423,10 +429,11 @@ def _execute_sql_with_caching(
     sql_cache_mode,
     return_variable_type,
     query_preview_source,
+    sql_version: Optional[int],
 ):
     # duckdb SQL is not cached, so we can skip the logic below for duckdb
     if requires_duckdb:
-        dataframe = execute_duckdb_sql(query, bind_params)
+        dataframe = execute_duckdb_sql(query, bind_params, sql_version)
         # for Chained SQL we return the dataframe with the SQL source attached as DeepnoteQueryPreview object
         if return_variable_type == "query_preview":
             return _convert_dataframe_to_query_preview(dataframe, query_preview_source)
